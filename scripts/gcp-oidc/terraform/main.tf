@@ -87,7 +87,7 @@ data "google_secret_manager_secret_version" "uid_operater_key" {
 module "secret-manager" {
   depends_on = [module.project_services]
   source     = "GoogleCloudPlatform/secret-manager/google"
-  version    = "~> 0.1"
+  version    = "0.9.0"
   project_id = var.project_id
   secrets = [
     {

@@ -49,14 +49,14 @@ running a `STABLE` image. Refresh at least every 5 months by replacing all VMs i
 `{network_name}-mig`:
 
 ```
-gcloud compute instance-groups managed rolling-action replace {network_name}-mig --region {REGION} --max-surge 3 --max-unavailable 0 --min-ready 10m
+gcloud compute instance-groups managed rolling-action replace {network_name}-mig --region {REGION} --max-surge 3 --max-unavailable 0
 ```
 
 `--max-unavailable 0` keeps every existing VM serving until its replacement is ready; without it, gcloud defaults to
 taking one VM per zone offline at a time, which can take all VMs down when `min_replicas` is small. The instance group
-has no autohealing health check, so a new VM counts as ready once it has been running for `--min-ready`, not once the
-operator passes its health check. `--min-ready 10m` gives the operator time to boot, attest and start serving before
-the old VM is deleted; increase it if your operators take longer to become healthy.
+has no autohealing health check, so a new VM counts as ready once it has been running for the update policy's
+`min_ready_sec` (10 minutes), not once the operator passes its health check. That gives the operator time to boot,
+attest and start serving before the old VM is deleted.
 
 Do not use `rolling-action restart`, which keeps the existing boot disk and image. Re-running `terraform apply` does
 not refresh the image, because the template does not change. The first `terraform apply` after upgrading from a version

@@ -38,6 +38,20 @@ terraform init
 terraform apply
 ```
 
+## Refresh the Confidential Space image
+
+The instance template references the Confidential Space image family, so every VM that the instance group creates
+uses the newest image at creation time. A VM keeps its image for its lifetime, and restarting it does not change that.
+Google only keeps each image `STABLE` for about six months, and the UID2 Operator Service only accepts operators
+running a `STABLE` image. Refresh at least every 5 months by replacing all VMs in the instance group:
+
+```
+gcloud compute instance-groups managed rolling-action replace {MIG_NAME} --region {REGION}
+```
+
+Do not use `rolling-action restart`, which keeps the existing boot disk and image. Re-running `terraform apply` does
+not refresh the image, because the template does not change.
+
 ## Testing
 
 1. Get load balancer public ip:

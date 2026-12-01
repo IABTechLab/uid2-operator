@@ -65,12 +65,6 @@ module "cloud_nat" {
   name       = "cloud-nat-lb-http-router"
 }
 
-data "google_compute_image" "confidential_space_image" {
-  depends_on = [module.project_services]
-  family     = var.debug_mode ? "confidential-space-debug" : "confidential-space"
-  project    = "confidential-space-images"
-}
-
 data "google_secret_manager_secret_version" "uid_operater_key" {
   depends_on = [module.project_services]
   count      = var.uid_operator_key == "" ? 1 : 0
@@ -99,7 +93,7 @@ resource "google_compute_instance_template" "uid_operator" {
   tags = [var.network_name]
 
   disk {
-    source_image = data.google_compute_image.confidential_space_image.self_link
+    source_image = "projects/confidential-space-images/global/images/family/${var.debug_mode ? "confidential-space-debug" : "confidential-space"}"
   }
 
   metadata = merge(

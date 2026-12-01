@@ -42,22 +42,35 @@ terraform apply
 
 The instance template references the Confidential Space image family, so every VM that the instance group creates
 uses the newest image at creation time. A VM keeps its image for its lifetime, and restarting it does not change that.
+VMs that the group creates later (autoscaling, or recreating a VM that stopped) can therefore run a newer image than older VMs in the same group, so
+checking one VM doesn't tell you the whole group is current; only a full replace puts every VM on the same image.
 Google only keeps each image `STABLE` for about six months, and the UID2 Operator Service only accepts operators
-running a `STABLE` image. Refresh at least every 5 months by replacing all VMs in the instance group:
+running a `STABLE` image. Refresh at least every 5 months by replacing all VMs in the instance group, which is named
+`{network_name}-mig`:
 
 ```
-gcloud compute instance-groups managed rolling-action replace {MIG_NAME} --region {REGION}
+gcloud compute instance-groups managed rolling-action replace {network_name}-mig --region {REGION} --max-surge 3 --max-unavailable 0 --min-ready 10m
 ```
+
+`--max-unavailable 0` keeps every existing VM serving until its replacement is ready; without it, gcloud defaults to
+taking one VM per zone offline at a time, which can take all VMs down when `min_replicas` is small. The instance group
+has no autohealing health check, so a new VM counts as ready once it has been running for `--min-ready`, not once the
+operator passes its health check. `--min-ready 10m` gives the operator time to boot, attest and start serving before
+the old VM is deleted; increase it if your operators take longer to become healthy.
 
 Do not use `rolling-action restart`, which keeps the existing boot disk and image. Re-running `terraform apply` does
-not refresh the image, because the template does not change.
+not refresh the image, because the template does not change. The first `terraform apply` after upgrading from a version
+of this configuration that pinned a specific image does change the template, so the instance group replaces all VMs.
+After a `rolling-action replace`, the next `terraform plan` can show an in-place change to the instance group, because
+gcloud renames the group's version and updates its update policy to run the replace. Applying that change can replace
+all VMs again.
 
 ## Testing
 
 1. Get load balancer public ip:
 
 ```
-terraform output load-balancer-ip
+terraform output load_balancer_ip
 ```
 
 2. Check our health check endpoint

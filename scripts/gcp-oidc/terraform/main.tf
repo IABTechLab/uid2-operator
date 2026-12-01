@@ -65,6 +65,19 @@ module "cloud_nat" {
   name       = "cloud-nat-lb-http-router"
 }
 
+locals {
+  confidential_space_image_project = "confidential-space-images"
+  confidential_space_image_family  = var.debug_mode ? "confidential-space-debug" : "confidential-space"
+}
+
+# Only validates that the image family exists and is readable. The template builds the family URL
+# from the locals, so it isn't pinned to one image and doesn't change when this read is deferred.
+data "google_compute_image" "confidential_space_image" {
+  depends_on = [module.project_services]
+  family     = local.confidential_space_image_family
+  project    = local.confidential_space_image_project
+}
+
 data "google_secret_manager_secret_version" "uid_operater_key" {
   depends_on = [module.project_services]
   count      = var.uid_operator_key == "" ? 1 : 0
@@ -86,14 +99,14 @@ module "secret-manager" {
 }
 
 resource "google_compute_instance_template" "uid_operator" {
-  depends_on   = [module.project_services]
+  depends_on   = [module.project_services, data.google_compute_image.confidential_space_image]
   name_prefix  = "uid-operator-cs-template-"
   machine_type = var.uid_deployment_env == "prod" ? "n2d-standard-16" : "n2d-standard-2"
 
   tags = [var.network_name]
 
   disk {
-    source_image = "projects/confidential-space-images/global/images/family/${var.debug_mode ? "confidential-space-debug" : "confidential-space"}"
+    source_image = "projects/${local.confidential_space_image_project}/global/images/family/${local.confidential_space_image_family}"
   }
 
   metadata = merge(
@@ -170,7 +183,7 @@ module "mig" {
     max_surge_percent              = null
     max_unavailable_fixed          = 0
     max_unavailable_percent        = null
-    min_ready_sec                  = 60
+    min_ready_sec                  = 600
   }]
 }
 

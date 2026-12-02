@@ -70,14 +70,6 @@ locals {
   confidential_space_image_family  = var.debug_mode ? "confidential-space-debug" : "confidential-space"
 }
 
-# Only validates that the image family exists and is readable. The template builds the family URL
-# from the locals, so it isn't pinned to one image and doesn't change when this read is deferred.
-data "google_compute_image" "confidential_space_image" {
-  depends_on = [module.project_services]
-  family     = local.confidential_space_image_family
-  project    = local.confidential_space_image_project
-}
-
 data "google_secret_manager_secret_version" "uid_operater_key" {
   depends_on = [module.project_services]
   count      = var.uid_operator_key == "" ? 1 : 0
@@ -99,7 +91,7 @@ module "secret-manager" {
 }
 
 resource "google_compute_instance_template" "uid_operator" {
-  depends_on   = [module.project_services, data.google_compute_image.confidential_space_image]
+  depends_on   = [module.project_services]
   name_prefix  = "uid-operator-cs-template-"
   machine_type = var.uid_deployment_env == "prod" ? "n2d-standard-16" : "n2d-standard-2"
 

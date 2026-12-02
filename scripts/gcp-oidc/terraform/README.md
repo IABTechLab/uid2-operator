@@ -61,9 +61,9 @@ attest and start serving before the old VM is deleted.
 Do not use `rolling-action restart`, which keeps the existing boot disk and image. Re-running `terraform apply` does
 not refresh the image, because the template does not change. The first `terraform apply` after upgrading from a version
 of this configuration that pinned a specific image does change the template, so the instance group replaces all VMs.
-After a `rolling-action replace`, the next `terraform plan` can show an in-place change to the instance group, because
-gcloud renames the group's version and updates its update policy to run the replace. Applying that change can replace
-all VMs again.
+After a `rolling-action replace`, the next `terraform plan` shows an in-place change to the instance group's version
+name, because gcloud renames the version to run the replace. Applying that change replaces all VMs again, the same way
+(no downtime, about 10 minutes), so expect it on the next `terraform apply`.
 
 ## Testing
 

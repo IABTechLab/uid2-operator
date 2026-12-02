@@ -38,12 +38,37 @@ terraform init
 terraform apply
 ```
 
+## Refresh the Confidential Space image
+
+The instance template references the Confidential Space image family, so every VM that the instance group creates
+uses the newest image at creation time. A VM keeps its image for its lifetime, and restarting it does not change that.
+VMs that the group creates later (autoscaling, or recreating a VM that stopped) can therefore run a newer image than older VMs in the same group, so
+checking one VM doesn't tell you the whole group is current; only a full replace puts every VM on the same image.
+Google only keeps each image `STABLE` for about six months, and the UID2 Operator Service only accepts operators
+running a `STABLE` image. Refresh at least every 5 months by replacing all VMs in the instance group, which is named
+`{network_name}-mig`:
+
+```
+gcloud compute instance-groups managed rolling-action replace {network_name}-mig --region {REGION} --max-surge 3 --max-unavailable 0
+```
+
+The flags keep every existing VM serving until its replacement has been running for 10 minutes, giving the new
+operator time to start and attest, so the refresh causes no downtime and takes about 10 minutes. Don't drop
+`--max-unavailable 0`: without it, gcloud can take every VM offline at once when `min_replicas` is small.
+
+Do not use `rolling-action restart`, which keeps the existing boot disk and image. Re-running `terraform apply` does
+not refresh the image, because the template does not change. The first `terraform apply` after upgrading from a version
+of this configuration that pinned a specific image does change the template, so the instance group replaces all VMs.
+After a `rolling-action replace`, the next `terraform plan` shows an in-place change to the instance group's version
+name, because gcloud renames the version to run the replace. Applying that change replaces all VMs again, the same way
+(no downtime, about 10 minutes), so expect it on the next `terraform apply`.
+
 ## Testing
 
 1. Get load balancer public ip:
 
 ```
-terraform output load-balancer-ip
+terraform output load_balancer_ip
 ```
 
 2. Check our health check endpoint

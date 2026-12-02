@@ -65,10 +65,9 @@ module "cloud_nat" {
   name       = "cloud-nat-lb-http-router"
 }
 
-data "google_compute_image" "confidential_space_image" {
-  depends_on = [module.project_services]
-  family     = var.debug_mode ? "confidential-space-debug" : "confidential-space"
-  project    = "confidential-space-images"
+locals {
+  confidential_space_image_project = "confidential-space-images"
+  confidential_space_image_family  = var.debug_mode ? "confidential-space-debug" : "confidential-space"
 }
 
 data "google_secret_manager_secret_version" "uid_operater_key" {
@@ -80,7 +79,7 @@ data "google_secret_manager_secret_version" "uid_operater_key" {
 module "secret-manager" {
   depends_on = [module.project_services]
   source     = "GoogleCloudPlatform/secret-manager/google"
-  version    = "~> 0.1"
+  version    = "0.9.0"
   project_id = var.project_id
   secrets = [
     {
@@ -99,7 +98,7 @@ resource "google_compute_instance_template" "uid_operator" {
   tags = [var.network_name]
 
   disk {
-    source_image = data.google_compute_image.confidential_space_image.self_link
+    source_image = "projects/${local.confidential_space_image_project}/global/images/family/${local.confidential_space_image_family}"
   }
 
   metadata = merge(
@@ -176,7 +175,7 @@ module "mig" {
     max_surge_percent              = null
     max_unavailable_fixed          = 0
     max_unavailable_percent        = null
-    min_ready_sec                  = 60
+    min_ready_sec                  = 600
   }]
 }
 

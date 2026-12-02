@@ -65,10 +65,3 @@ if [[ $? -ne 0 ]]; then
   echo "Failed to generate non-debug enclave ID file"
   exit 1
 fi
-
-# Enclave ID file for debug
-echo -n "V1,true,$IMAGE_DIGEST" | openssl dgst -sha256 -binary | openssl base64 > ${MANIFEST_DIR}/gcp-oidc-enclave-id-debug-$VERSION_NUMBER.txt
-if [[ $? -ne 0 ]]; then
-  echo "Failed to generate debug enclave ID file"
-  exit 1
-fi

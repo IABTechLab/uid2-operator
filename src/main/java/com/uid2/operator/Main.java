@@ -269,35 +269,27 @@ public class Main {
         java.security.Security.setProperty("networkaddress.cache.ttl" , "60");
 
         Vertx vertx = createVertx();
-        Map<String, String> env = System.getenv();
-        Future<JsonObject> publicConfig;
         try {
-            if (env.containsKey(Const.Config.EnclavePlatformProp)) {
-                JsonObject config = PrivateOperatorConfig.load(Path.of("conf"), env);
-                PrivateOperatorConfig.checkCore(config);
-                new Main(vertx, config, config.getString(Const.Config.CoreApiTokenProp)).run();
-                return;
-            }
-            publicConfig = loadPublicConfig(vertx);
+            loadStartupConfig(vertx, (config, key) -> new Main(vertx, config, key).run());
         } catch (Exception e) {
             exitOnStartupFailure(vertx, e);
+        }
+    }
+
+    @FunctionalInterface
+    interface OnStartupConfig {
+        void start(JsonObject config, String operatorKey) throws Exception;
+    }
+
+    static void loadStartupConfig(Vertx vertx, OnStartupConfig onConfig) throws Exception {
+        Map<String, String> env = System.getenv();
+        if (env.containsKey(Const.Config.EnclavePlatformProp)) {
+            JsonObject config = PrivateOperatorConfig.load(Path.of("conf"), env);
+            PrivateOperatorConfig.checkCore(config);
+            onConfig.start(config, config.getString(Const.Config.CoreApiTokenProp));
             return;
         }
 
-        publicConfig.onComplete(ar -> {
-            if (ar.failed()) {
-                LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
-                return;
-            }
-            try {
-                new Main(vertx, ar.result()).run();
-            } catch (Exception e) {
-                exitOnStartupFailure(vertx, e);
-            }
-        });
-    }
-
-    static Future<JsonObject> loadPublicConfig(Vertx vertx) {
         final String vertxConfigPath = System.getProperty(Const.Config.VERTX_CONFIG_PATH_PROP);
         if (vertxConfigPath != null) {
             LOGGER.info("Running CUSTOM CONFIG mode, config: {}", vertxConfigPath);
@@ -309,7 +301,18 @@ public class Main {
             LOGGER.info("Running PRODUCTION mode, config: {}", Const.Config.OVERRIDE_CONFIG_PATH);
         }
 
-        return VertxUtils.createConfigRetriever(vertx).getConfig();
+        VertxUtils.createConfigRetriever(vertx).getConfig(ar -> {
+            if (ar.failed()) {
+                LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
+                return;
+            }
+            try {
+                JsonObject config = ar.result();
+                onConfig.start(config, retrieveOperatorKey(config));
+            } catch (Exception e) {
+                exitOnStartupFailure(vertx, e);
+            }
+        });
     }
 
     private static void exitOnStartupFailure(Vertx vertx, Exception e) {

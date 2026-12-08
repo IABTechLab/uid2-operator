@@ -49,9 +49,9 @@ final class PrivateOperatorConfig {
         }
         switch (platform) {
             case "aws-nitro" -> config.put(Const.Config.CoreApiTokenProp, inputs.get("operator_key"));
-            case "gcp-oidc" -> config.put(Const.Config.GcpSecretVersionNameProp, inputs.get("API_TOKEN_SECRET_NAME"));
-            case "azure-cc" -> config.put(Const.Config.AzureVaultNameProp, inputs.get("VAULT_NAME"))
-                    .put(Const.Config.AzureSecretNameProp, inputs.get("OPERATOR_KEY_SECRET_NAME"));
+            case "gcp-oidc" -> config.put(Const.Config.GcpSecretVersionNameProp, required(inputs, "API_TOKEN_SECRET_NAME"));
+            case "azure-cc" -> config.put(Const.Config.AzureVaultNameProp, required(inputs, "VAULT_NAME"))
+                    .put(Const.Config.AzureSecretNameProp, required(inputs, "OPERATOR_KEY_SECRET_NAME"));
             default -> throw new StartupException(platform, "E04: ConfigurationValueError", "enclave_platform");
         }
         String key = Main.createOperatorKeyRetriever(config).retrieve();
@@ -75,6 +75,14 @@ final class PrivateOperatorConfig {
             }
         }
         return config.put(Const.Config.CoreApiTokenProp, key);
+    }
+
+    private static String required(Map<String, String> inputs, String name) {
+        String value = inputs.get(name);
+        if (value == null || value.isBlank()) {
+            throw new StartupException(inputs.get("enclave_platform"), "E03: ConfigurationMissingError", name);
+        }
+        return value;
     }
 
     private static JsonObject read(Path path) throws IOException {

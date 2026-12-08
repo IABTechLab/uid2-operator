@@ -43,7 +43,7 @@ class StartupConfigTest {
     public static void main(String[] args) throws Exception {
         Vertx vertx = Vertx.vertx();
         try {
-            var config = Main.loadStartupConfig(vertx, System.getenv(), Path.of("conf")).toCompletionStage()
+            var config = Main.loadPublicConfig(vertx).toCompletionStage()
                     .toCompletableFuture().get(10, TimeUnit.SECONDS);
             assertEquals("public-test-key", config.getString("core_api_token"));
             assertEquals("http://core.invalid/attest", config.getString("core_attest_url"));

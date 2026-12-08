@@ -28,7 +28,7 @@ final class PrivateOperatorConfig {
     private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-(.)-([IPL])-\\d+-.*");
 
     static JsonObject load(Path directory, Map<String, String> inputs) throws Exception {
-        String platform = inputs.get("enclave_platform");
+        String platform = inputs.get(Const.Config.EnclavePlatformProp);
         String environment = inputs.getOrDefault("DEPLOYMENT_ENVIRONMENT", inputs.get("environment"));
         if (environment == null || environment.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "environment");
@@ -43,7 +43,7 @@ final class PrivateOperatorConfig {
 
         JsonObject config = read(directory.resolve("default-config.json"))
                 .mergeIn(read(directory.resolve(scope + "-" + environment + "-config.json")));
-        config.put("enclave_platform", platform);
+        config.put(Const.Config.EnclavePlatformProp, platform);
         if (inputs.containsKey("uid_instance_id_prefix")) {
             config.put("uid_instance_id_prefix", inputs.get("uid_instance_id_prefix"));
         }
@@ -52,9 +52,9 @@ final class PrivateOperatorConfig {
             case "gcp-oidc" -> config.put(Const.Config.GcpSecretVersionNameProp, required(inputs, "API_TOKEN_SECRET_NAME"));
             case "azure-cc" -> config.put(Const.Config.AzureVaultNameProp, required(inputs, "VAULT_NAME"))
                     .put(Const.Config.AzureSecretNameProp, required(inputs, "OPERATOR_KEY_SECRET_NAME"));
-            default -> throw new StartupException(platform, "E04: ConfigurationValueError", "enclave_platform");
+            default -> throw new StartupException(platform, "E04: ConfigurationValueError", Const.Config.EnclavePlatformProp);
         }
-        String key = Main.createOperatorKeyRetriever(config).retrieve();
+        String key = Main.retrieveOperatorKey(config);
         if (key == null || key.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "operator_key");
         }
@@ -80,7 +80,7 @@ final class PrivateOperatorConfig {
     private static String required(Map<String, String> inputs, String name) {
         String value = inputs.get(name);
         if (value == null || value.isBlank()) {
-            throw new StartupException(inputs.get("enclave_platform"), "E03: ConfigurationMissingError", name);
+            throw new StartupException(inputs.get(Const.Config.EnclavePlatformProp), "E03: ConfigurationMissingError", name);
         }
         return value;
     }
@@ -97,10 +97,10 @@ final class PrivateOperatorConfig {
                     || origin.getHost() == null || origin.getRawAuthority().endsWith(":")
                     || origin.getPort() == 0 || origin.getPort() > 65535 || origin.getUserInfo() != null
                     || !origin.getRawPath().isEmpty() || origin.getRawQuery() != null || origin.getRawFragment() != null) {
-                throw new StartupException(inputs.get("enclave_platform"), "E04: ConfigurationValueError", name);
+                throw new StartupException(inputs.get(Const.Config.EnclavePlatformProp), "E04: ConfigurationValueError", name);
             }
         } catch (URISyntaxException e) {
-            throw new StartupException(inputs.get("enclave_platform"), "E04: ConfigurationValueError", name);
+            throw new StartupException(inputs.get(Const.Config.EnclavePlatformProp), "E04: ConfigurationValueError", name);
         }
         for (String field : fields) {
             String path = URI.create(config.getString(field)).getRawPath();
@@ -120,7 +120,7 @@ final class PrivateOperatorConfig {
             connection.setInstanceFollowRedirects(false);
             if (connection.getResponseCode() < 0) throw new IOException("Invalid HTTP response");
         } catch (IOException e) {
-            throw new StartupException(config.getString("enclave_platform"), "E06: UID2ServicesUnreachableError", origin.toString());
+            throw new StartupException(config.getString(Const.Config.EnclavePlatformProp), "E06: UID2ServicesUnreachableError", origin.toString());
         } finally {
             if (connection != null) connection.disconnect();
         }

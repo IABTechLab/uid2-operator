@@ -9,9 +9,9 @@
   "service_links_metadata_path": "https://core.invalid/service_links/refresh",
   "optout_metadata_path": "https://optout.invalid/optout/refresh",
   "core_attest_url": "https://core.invalid/attest",
-  "optout_api_uri": "https://optout.invalid/optout/replicate",
   "cloud_encryption_keys_metadata_path": "https://core.invalid/cloud_encryption_keys/retrieve",
   "runtime_config_metadata_path": "https://core.invalid/operator/config",
+  "optout_api_uri": "https://optout.invalid/optout/replicate",
   "identity_scope": "euid",
   "encrypted_files": true
 }

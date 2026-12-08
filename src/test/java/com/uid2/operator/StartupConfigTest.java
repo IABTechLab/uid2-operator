@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -43,10 +44,12 @@ class StartupConfigTest {
     public static void main(String[] args) throws Exception {
         Vertx vertx = Vertx.vertx();
         try {
-            var config = Main.loadPublicConfig(vertx).toCompletionStage()
-                    .toCompletableFuture().get(10, TimeUnit.SECONDS);
-            assertEquals("public-test-key", config.getString("core_api_token"));
-            assertEquals("http://core.invalid/attest", config.getString("core_attest_url"));
+            record Startup(JsonObject config, String key) {}
+            var ready = new CompletableFuture<Startup>();
+            Main.loadStartupConfig(vertx, (config, key) -> ready.complete(new Startup(config, key)));
+            var startup = ready.get(10, TimeUnit.SECONDS);
+            assertEquals("public-test-key", startup.key());
+            assertEquals("http://core.invalid/attest", startup.config().getString("core_attest_url"));
         } finally {
             vertx.close().toCompletionStage().toCompletableFuture().join();
         }

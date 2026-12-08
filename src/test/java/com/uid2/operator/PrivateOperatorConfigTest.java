@@ -31,6 +31,8 @@ class PrivateOperatorConfigTest {
     @CsvSource({"UID2,integ", "UID2,prod", "UID2,local", "EUID,integ", "EUID,prod", "EUID,local"})
     void selectsImageConfigAndValidatesKeys(String scope, String environment) throws Exception {
         boolean local = environment.equals("local");
+        var baked = new JsonObject(Files.readString(CONF.resolve(scope.toLowerCase(java.util.Locale.ROOT)
+                + "-" + environment + "-config.json")));
         for (String key : List.of("UID2-O-I-1-example", "EUID-O-P-2-example", LOCAL_KEY,
                 "EUID-O-L-3-example", "UID2-O-T-4-example", "legacy")) {
             boolean allowed = local ? key.contains("-L-") : key.equals("legacy") || key.contains("-T-")
@@ -52,17 +54,17 @@ class PrivateOperatorConfigTest {
                 assertEquals("aws-nitro", config.getString("enclave_platform"));
                 assertTrue(config.getBoolean("optout_inmem_cache"));
                 String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
-                assertUrls(config, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
-                assertUrls(config, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
+                assertUrls(config, baked, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
+                assertUrls(config, baked, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
             }
         }
     }
 
-    private static void assertUrls(JsonObject config, List<String> fields, String origin) {
+    private static void assertUrls(JsonObject config, JsonObject baked, List<String> fields, String origin) {
         for (String field : fields) {
             URI uri = URI.create(config.getString(field));
             assertEquals(origin, uri.getScheme() + "://" + uri.getAuthority(), field);
-            assertTrue(uri.getPath().length() > 1, field);
+            assertEquals(URI.create(baked.getString(field)).getRawPath(), uri.getRawPath(), field);
         }
     }
 
@@ -115,6 +117,22 @@ class PrivateOperatorConfigTest {
         assertError(env, "E03");
         env.remove("operator_key");
         assertError(env, "E03");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"gcp-oidc,API_TOKEN_SECRET_NAME,operator-private-gcp-confidential-space",
+            "azure-cc,VAULT_NAME,operator-guide-azure-enclave",
+            "azure-cc,OPERATOR_KEY_SECRET_NAME,operator-guide-azure-enclave"})
+    void missingSecretLocationUsesPlatformError(String platform, String field, String guide) {
+        var env = inputs("UID2", "prod", "unused");
+        env.put("enclave_platform", platform);
+        env.put("VAULT_NAME", "example");
+        for (String missing : java.util.Arrays.asList(null, " ")) {
+            env.put(field, missing);
+            var error = assertThrows(StartupException.class, () -> PrivateOperatorConfig.load(CONF, env));
+            assertTrue(error.getMessage().startsWith("E03: ConfigurationMissingError\n" + field));
+            assertTrue(error.getMessage().contains(guide));
+        }
     }
 
     @Test

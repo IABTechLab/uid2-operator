@@ -9,9 +9,9 @@
   "service_links_metadata_path": "https://core.integ.euid.eu/service_links/refresh",
   "optout_metadata_path": "https://optout.integ.euid.eu/optout/refresh",
   "core_attest_url": "https://core.integ.euid.eu/attest",
-  "optout_api_uri": "https://optout.integ.euid.eu/optout/replicate",
   "cloud_encryption_keys_metadata_path": "https://core.integ.euid.eu/cloud_encryption_keys/retrieve",
   "runtime_config_metadata_path": "https://core.integ.euid.eu/operator/config",
+  "optout_api_uri": "https://optout.integ.euid.eu/optout/replicate",
   "identity_scope": "euid",
   "encrypted_files": true
 }

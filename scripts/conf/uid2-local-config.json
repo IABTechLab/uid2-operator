@@ -12,7 +12,6 @@
   "optout_metadata_path": "https://optout.invalid/optout/refresh",
   "cloud_encryption_keys_metadata_path": "https://core.invalid/cloud_encryption_keys/retrieve",
   "runtime_config_metadata_path": "https://core.invalid/operator/config",
-  "optout_s3_folder": "uid-optout-integ/",
   "identity_scope": "uid2",
   "encrypted_files": true
 }

@@ -1,0 +1,151 @@
+package com.uid2.operator;
+
+import ch.qos.logback.classic.Logger;
+import io.vertx.core.json.JsonObject;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PrivateOperatorConfigTest {
+    private static final Path CONF = Path.of("scripts/conf");
+    private static final String LOCAL_KEY = "UID2-O-L-123-example";
+
+    private static Map<String, String> inputs(String scope, String environment, String key) {
+        return new HashMap<>(Map.of("enclave_platform", "aws-nitro", "IDENTITY_SCOPE", scope,
+                "environment", environment, "operator_key", key, "uid_instance_id_prefix", "test-instance"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"UID2,integ", "UID2,prod", "UID2,local", "EUID,integ", "EUID,prod", "EUID,local"})
+    void selectsImageConfigAndValidatesKeys(String scope, String environment) throws Exception {
+        boolean local = environment.equals("local");
+        for (String key : List.of("UID2-O-I-1-example", "EUID-O-P-2-example", LOCAL_KEY,
+                "EUID-O-L-3-example", "UID2-O-T-4-example", "legacy")) {
+            boolean allowed = local ? key.contains("-L-") : key.equals("legacy") || key.contains("-T-")
+                    || key.contains(environment.equals("integ") ? "-I-" : "-P-");
+            for (boolean override : List.of(false, true)) {
+                var env = inputs(scope, environment, key);
+                if (override) {
+                    env.put("CORE_BASE_URL", "http://localhost:8100");
+                    env.put("OPTOUT_BASE_URL", "http://localhost:8200");
+                }
+                if (!allowed || local && !override) {
+                    assertError(env, allowed ? "E04" : "E05");
+                    continue;
+                }
+                var config = PrivateOperatorConfig.load(CONF, env);
+                assertEquals(key, config.getString("core_api_token"));
+                assertEquals("test-instance", config.getString("uid_instance_id_prefix"));
+                assertEquals(scope.toLowerCase(java.util.Locale.ROOT), config.getString("identity_scope"));
+                assertEquals("aws-nitro", config.getString("enclave_platform"));
+                assertTrue(config.getBoolean("optout_inmem_cache"));
+                String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
+                assertUrls(config, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
+                assertUrls(config, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
+            }
+        }
+    }
+
+    private static void assertUrls(JsonObject config, List<String> fields, String origin) {
+        for (String field : fields) {
+            URI uri = URI.create(config.getString(field));
+            assertEquals(origin, uri.getScheme() + "://" + uri.getAuthority(), field);
+            assertTrue(uri.getPath().length() > 1, field);
+        }
+    }
+
+    @Test
+    void imageFilesDefineAllEndpointsAndLocalKeepsTheirPaths() throws Exception {
+        var defaults = new JsonObject(Files.readString(CONF.resolve("default-config.json")));
+        var fields = Stream.concat(PrivateOperatorConfig.CORE_URLS.stream(), PrivateOperatorConfig.OPTOUT_URLS.stream()).toList();
+        for (String scope : List.of("uid2", "euid")) {
+            for (String environment : List.of("integ", "prod", "local")) {
+                var file = new JsonObject(Files.readString(CONF.resolve(scope + "-" + environment + "-config.json")));
+                var reference = new JsonObject(Files.readString(CONF.resolve(scope + "-integ-config.json")));
+                for (String field : fields) {
+                    assertFalse(defaults.containsKey(field), field);
+                    var uri = URI.create(file.getString(field));
+                    assertEquals(URI.create(reference.getString(field)).getPath(), uri.getPath(), field);
+                    if (environment.equals("local")) assertTrue(uri.getHost().endsWith(".invalid"));
+                }
+                file.forEach(entry -> {
+                    if (entry.getValue() instanceof String value && value.startsWith("https://")) {
+                        assertTrue(fields.contains(entry.getKey()), entry.getKey());
+                    }
+                });
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "https://", "https://example.invalid/", "https://example.invalid/path",
+            "https://user@example.invalid", "http://example.invalid?query", "http://example.invalid#fragment",
+            "file://example.invalid", "http://example.invalid:65536"})
+    void rejectsInvalidLocalOriginForEitherService(String origin) {
+        for (String field : List.of("CORE_BASE_URL", "OPTOUT_BASE_URL")) {
+            var env = inputs("UID2", "local", LOCAL_KEY);
+            env.put("CORE_BASE_URL", "https://core.invalid");
+            env.put("OPTOUT_BASE_URL", "https://optout.invalid");
+            env.put(field, origin);
+            assertError(env, "E04");
+        }
+    }
+
+    @Test
+    void rejectsMissingOrUnsupportedInputs() {
+        var env = inputs("UID2", "prod", "legacy");
+        env.remove("environment");
+        assertError(env, "E03");
+        env.put("DEPLOYMENT_ENVIRONMENT", "test");
+        assertError(env, "E04");
+        env.put("DEPLOYMENT_ENVIRONMENT", "prod");
+        env.put("operator_key", "");
+        assertError(env, "E03");
+        env.remove("operator_key");
+        assertError(env, "E03");
+    }
+
+    @Test
+    void privateConfigIgnoresOtherConfigSourcesAndWarnsOnce() throws Exception {
+        var env = inputs("UID2", "prod", "legacy");
+        for (String name : List.of("core_attest_url", "core_api_token", "CORE_BASE_URL", "OPTOUT_BASE_URL",
+                "VERTX_CONFIG_PATH", "VERTX_DEFAULT_CONFIG_PATH")) {
+            env.put(name, "ignored-value");
+        }
+        String previous = System.setProperty("core_attest_url", "ignored-property");
+        var logger = (Logger) LoggerFactory.getLogger(PrivateOperatorConfig.class);
+        var logs = new MemoryAppender();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            var config = PrivateOperatorConfig.load(CONF, env);
+            assertEquals("https://core-prod.uidapi.com/attest", config.getString("core_attest_url"));
+            assertEquals("legacy", config.getString("core_api_token"));
+            assertEquals(1, logs.getSize());
+            assertFalse(logs.list.getFirst().getFormattedMessage().contains("ignored-value"));
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+            if (previous == null) System.clearProperty("core_attest_url");
+            else System.setProperty("core_attest_url", previous);
+        }
+    }
+
+    private static void assertError(Map<String, String> env, String code) {
+        var error = assertThrows(StartupException.class, () -> PrivateOperatorConfig.load(CONF, env));
+        assertTrue(error.getMessage().startsWith(code), error::getMessage);
+        assertTrue(error.getMessage().contains("operator-guide-aws-marketplace"));
+    }
+}

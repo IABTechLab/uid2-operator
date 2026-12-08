@@ -43,7 +43,6 @@ import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
 import io.micrometer.prometheus.PrometheusRenameFilter;
-import io.vertx.config.ConfigRetriever;
 import io.vertx.core.*;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.json.JsonObject;
@@ -97,6 +96,10 @@ public class Main {
     private final int requestedServiceInstances;
 
     public Main(Vertx vertx, JsonObject config) throws Exception {
+        this(vertx, config, createOperatorKeyRetriever(config));
+    }
+
+    private Main(Vertx vertx, JsonObject config, IOperatorKeyRetriever operatorKeyRetriever) throws Exception {
         this.vertx = vertx;
         this.config = config;
 
@@ -123,7 +126,6 @@ public class Main {
 
         String coreAttestUrl = this.config.getString(Const.Config.CoreAttestUrlProp);
 
-        var operatorKeyRetriever = createOperatorKeyRetriever();
         var operatorKey = operatorKeyRetriever.retrieve();
 
         DownloadCloudStorage fsStores;
@@ -269,6 +271,37 @@ public class Main {
 
         java.security.Security.setProperty("networkaddress.cache.ttl" , "60");
 
+        Vertx vertx = createVertx();
+        Map<String, String> env = System.getenv();
+        try {
+            loadStartupConfig(vertx, env, Path.of("conf")).onComplete(ar -> {
+                if (ar.failed()) {
+                    LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
+                    return;
+                }
+                try {
+                    JsonObject config = ar.result();
+                    Main app;
+                    if (env.containsKey("enclave_platform")) {
+                        PrivateOperatorConfig.checkCore(config);
+                        app = new Main(vertx, config, () -> config.getString(Const.Config.CoreApiTokenProp));
+                    } else {
+                        app = new Main(vertx, config);
+                    }
+                    app.run();
+                } catch (Exception e) {
+                    exitOnStartupFailure(vertx, e);
+                }
+            });
+        } catch (Exception e) {
+            exitOnStartupFailure(vertx, e);
+        }
+    }
+
+    static Future<JsonObject> loadStartupConfig(Vertx vertx, Map<String, String> env, Path directory) throws Exception {
+        if (env.containsKey("enclave_platform")) {
+            return Future.succeededFuture(PrivateOperatorConfig.load(directory, env));
+        }
         final String vertxConfigPath = System.getProperty(Const.Config.VERTX_CONFIG_PATH_PROP);
         if (vertxConfigPath != null) {
             LOGGER.info("Running CUSTOM CONFIG mode, config: {}", vertxConfigPath);
@@ -280,25 +313,14 @@ public class Main {
             LOGGER.info("Running PRODUCTION mode, config: {}", Const.Config.OVERRIDE_CONFIG_PATH);
         }
 
-        Vertx vertx = createVertx();
-        ConfigRetriever configRetriever = VertxUtils.createConfigRetriever(vertx);
+        return VertxUtils.createConfigRetriever(vertx).getConfig();
+    }
 
-        configRetriever.getConfig(ar -> {
-            if (ar.failed()) {
-                LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
-                return;
-            }
-
-            try {
-                Main app = new Main(vertx, ar.result());
-                app.run();
-            } catch (Exception e) {
-                LOGGER.error("Error: " + e.getMessage(), e);
-                ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
-                vertx.close();
-                System.exit(1);
-            }
-        });
+    private static void exitOnStartupFailure(Vertx vertx, Exception e) {
+        LOGGER.error("Error: " + e.getMessage(), e);
+        ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
+        vertx.close();
+        System.exit(1);
     }
 
     private ICloudStorage configureMockOptOutStore() {
@@ -620,23 +642,23 @@ public class Main {
         return new AttestationResponseHandler(vertx, attestationUrl, clientApiToken, operatorType, this.appVersion, attestationProvider, responseWatcher, CloudUtils.defaultProxy, this.uidInstanceIdProvider);
     }
 
-    private IOperatorKeyRetriever createOperatorKeyRetriever() throws Exception {
-        var enclavePlatform = this.config.getString("enclave_platform");
+    static IOperatorKeyRetriever createOperatorKeyRetriever(JsonObject config) throws Exception {
+        var enclavePlatform = config.getString("enclave_platform");
         if (Strings.isNullOrEmpty(enclavePlatform)) {
             // default to load from config
-            return () -> this.config.getString(Const.Config.CoreApiTokenProp);
+            return () -> config.getString(Const.Config.CoreApiTokenProp);
         }
         switch (enclavePlatform) {
             case "aws-nitro": {
-                return () -> this.config.getString(Const.Config.CoreApiTokenProp);
+                return () -> config.getString(Const.Config.CoreApiTokenProp);
             }
             case "azure-cc": {
-                var vaultName = this.config.getString(Const.Config.AzureVaultNameProp);
-                var secretName = this.config.getString(Const.Config.AzureSecretNameProp);
+                var vaultName = config.getString(Const.Config.AzureVaultNameProp);
+                var secretName = config.getString(Const.Config.AzureSecretNameProp);
                 return OperatorKeyRetrieverFactory.getAzureOperatorKeyRetriever(vaultName, secretName);
             }
             case "gcp-oidc": {
-                var secretVersionName = this.config.getString(Const.Config.GcpSecretVersionNameProp);
+                var secretVersionName = config.getString(Const.Config.GcpSecretVersionNameProp);
                 return OperatorKeyRetrieverFactory.getGcpOperatorKeyRetriever(secretVersionName);
             }
             default: {

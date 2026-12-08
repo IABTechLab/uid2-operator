@@ -1,5 +1,6 @@
 package com.uid2.operator;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -28,36 +30,48 @@ class PrivateOperatorConfigTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"UID2,integ", "UID2,prod", "UID2,local", "EUID,integ", "EUID,prod", "EUID,local"})
-    void selectsImageConfigAndValidatesKeys(String scope, String environment) throws Exception {
-        boolean local = environment.equals("local");
-        var baked = new JsonObject(Files.readString(CONF.resolve(scope.toLowerCase(java.util.Locale.ROOT)
-                + "-" + environment + "-config.json")));
-        for (String key : List.of("UID2-O-I-1-example", "EUID-O-P-2-example", LOCAL_KEY,
-                "EUID-O-L-3-example", "UID2-O-T-4-example", "legacy")) {
-            boolean allowed = local ? key.contains("-L-") : key.equals("legacy") || key.contains("-T-")
-                    || key.contains(environment.equals("integ") ? "-I-" : "-P-");
-            for (boolean override : List.of(false, true)) {
+    @CsvSource({"UID2-O-I-1-example, integ", "EUID-O-P-2-example, prod", "UID2-O-L-123-example, local",
+            "EUID-O-L-3-example, local", "UID2-O-T-4-example, integ prod", "legacy, integ prod"})
+    void validatesKeysByEnvironment(String key, String acceptedEnvironments) throws Exception {
+        var accepted = List.of(acceptedEnvironments.split(" "));
+        for (String scope : List.of("UID2", "EUID")) {
+            for (String environment : List.of("integ", "prod", "local")) {
                 var env = inputs(scope, environment, key);
-                if (override) {
-                    env.put("CORE_BASE_URL", "http://localhost:8100");
-                    env.put("OPTOUT_BASE_URL", "http://localhost:8200");
+                for (boolean override : List.of(false, true)) {
+                    if (override) setLocalOrigins(env);
+                    if (!accepted.contains(environment)) {
+                        assertError(env, "E05");
+                    } else if (environment.equals("local") && !override) {
+                        assertError(env, "E04");
+                    } else {
+                        assertEquals(key, PrivateOperatorConfig.load(CONF, env).getString("core_api_token"));
+                    }
                 }
-                if (!allowed || local && !override) {
-                    assertError(env, allowed ? "E04" : "E05");
-                    continue;
-                }
-                var config = PrivateOperatorConfig.load(CONF, env);
-                assertEquals(key, config.getString("core_api_token"));
-                assertEquals("test-instance", config.getString("uid_instance_id_prefix"));
-                assertEquals(scope.toLowerCase(java.util.Locale.ROOT), config.getString("identity_scope"));
-                assertEquals("aws-nitro", config.getString("enclave_platform"));
-                assertTrue(config.getBoolean("optout_inmem_cache"));
-                String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
-                assertUrls(config, baked, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
-                assertUrls(config, baked, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
             }
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"UID2,integ", "UID2,prod", "UID2,local", "EUID,integ", "EUID,prod", "EUID,local"})
+    void selectsImageConfigAndAppliesOnlyLocalOrigins(String scope, String environment) throws Exception {
+        boolean local = environment.equals("local");
+        String identityScope = scope.toLowerCase(Locale.ROOT);
+        var baked = new JsonObject(Files.readString(CONF.resolve(identityScope + "-" + environment + "-config.json")));
+        var env = inputs(scope, environment, local ? LOCAL_KEY : "legacy");
+        setLocalOrigins(env);
+        var config = PrivateOperatorConfig.load(CONF, env);
+        assertEquals("test-instance", config.getString("uid_instance_id_prefix"));
+        assertEquals(identityScope, config.getString("identity_scope"));
+        assertEquals("aws-nitro", config.getString("enclave_platform"));
+        assertTrue(config.getBoolean("optout_inmem_cache"));
+        String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
+        assertUrls(config, baked, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
+        assertUrls(config, baked, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
+    }
+
+    private static void setLocalOrigins(Map<String, String> env) {
+        env.put("CORE_BASE_URL", "http://localhost:8100");
+        env.put("OPTOUT_BASE_URL", "http://localhost:8200");
     }
 
     private static void assertUrls(JsonObject config, JsonObject baked, List<String> fields, String origin) {
@@ -151,8 +165,12 @@ class PrivateOperatorConfigTest {
             var config = PrivateOperatorConfig.load(CONF, env);
             assertEquals("https://core-prod.uidapi.com/attest", config.getString("core_attest_url"));
             assertEquals("legacy", config.getString("core_api_token"));
-            assertEquals(1, logs.getSize());
-            assertFalse(logs.list.getFirst().getFormattedMessage().contains("ignored-value"));
+            var warnings = logs.search("", Level.WARN);
+            assertEquals(1, warnings.size());
+            String warning = warnings.getFirst().getFormattedMessage();
+            assertTrue(warning.contains("CORE_BASE_URL") && warning.contains("OPTOUT_BASE_URL"));
+            assertTrue(warning.contains("ignored"));
+            assertTrue(logs.getLoggedEvents().stream().noneMatch(event -> event.getFormattedMessage().contains("ignored-value")));
         } finally {
             logger.detachAppender(logs);
             logs.stop();

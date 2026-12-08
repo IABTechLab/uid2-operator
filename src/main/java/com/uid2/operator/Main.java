@@ -3,7 +3,6 @@ package com.uid2.operator;
 import ch.qos.logback.classic.LoggerContext;
 import com.google.common.base.Strings;
 import com.uid2.enclave.IAttestationProvider;
-import com.uid2.enclave.IOperatorKeyRetriever;
 import com.uid2.operator.model.KeyManager;
 import com.uid2.operator.monitoring.IStatsCollectorQueue;
 import com.uid2.operator.monitoring.OperatorMetrics;
@@ -96,10 +95,10 @@ public class Main {
     private final int requestedServiceInstances;
 
     public Main(Vertx vertx, JsonObject config) throws Exception {
-        this(vertx, config, createOperatorKeyRetriever(config));
+        this(vertx, config, retrieveOperatorKey(config));
     }
 
-    private Main(Vertx vertx, JsonObject config, IOperatorKeyRetriever operatorKeyRetriever) throws Exception {
+    private Main(Vertx vertx, JsonObject config, String operatorKey) throws Exception {
         this.vertx = vertx;
         this.config = config;
 
@@ -125,8 +124,6 @@ public class Main {
         this.uidInstanceIdProvider = new UidInstanceIdProvider(config);
 
         String coreAttestUrl = this.config.getString(Const.Config.CoreAttestUrlProp);
-
-        var operatorKey = operatorKeyRetriever.retrieve();
 
         DownloadCloudStorage fsStores;
         if (coreAttestUrl != null) {
@@ -273,35 +270,34 @@ public class Main {
 
         Vertx vertx = createVertx();
         Map<String, String> env = System.getenv();
+        Future<JsonObject> publicConfig;
         try {
-            loadStartupConfig(vertx, env, Path.of("conf")).onComplete(ar -> {
-                if (ar.failed()) {
-                    LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
-                    return;
-                }
-                try {
-                    JsonObject config = ar.result();
-                    Main app;
-                    if (env.containsKey("enclave_platform")) {
-                        PrivateOperatorConfig.checkCore(config);
-                        app = new Main(vertx, config, () -> config.getString(Const.Config.CoreApiTokenProp));
-                    } else {
-                        app = new Main(vertx, config);
-                    }
-                    app.run();
-                } catch (Exception e) {
-                    exitOnStartupFailure(vertx, e);
-                }
-            });
+            if (env.containsKey(Const.Config.EnclavePlatformProp)) {
+                JsonObject config = PrivateOperatorConfig.load(Path.of("conf"), env);
+                PrivateOperatorConfig.checkCore(config);
+                new Main(vertx, config, config.getString(Const.Config.CoreApiTokenProp)).run();
+                return;
+            }
+            publicConfig = loadPublicConfig(vertx);
         } catch (Exception e) {
             exitOnStartupFailure(vertx, e);
+            return;
         }
+
+        publicConfig.onComplete(ar -> {
+            if (ar.failed()) {
+                LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
+                return;
+            }
+            try {
+                new Main(vertx, ar.result()).run();
+            } catch (Exception e) {
+                exitOnStartupFailure(vertx, e);
+            }
+        });
     }
 
-    static Future<JsonObject> loadStartupConfig(Vertx vertx, Map<String, String> env, Path directory) throws Exception {
-        if (env.containsKey("enclave_platform")) {
-            return Future.succeededFuture(PrivateOperatorConfig.load(directory, env));
-        }
+    static Future<JsonObject> loadPublicConfig(Vertx vertx) {
         final String vertxConfigPath = System.getProperty(Const.Config.VERTX_CONFIG_PATH_PROP);
         if (vertxConfigPath != null) {
             LOGGER.info("Running CUSTOM CONFIG mode, config: {}", vertxConfigPath);
@@ -642,29 +638,18 @@ public class Main {
         return new AttestationResponseHandler(vertx, attestationUrl, clientApiToken, operatorType, this.appVersion, attestationProvider, responseWatcher, CloudUtils.defaultProxy, this.uidInstanceIdProvider);
     }
 
-    static IOperatorKeyRetriever createOperatorKeyRetriever(JsonObject config) throws Exception {
-        var enclavePlatform = config.getString("enclave_platform");
-        if (Strings.isNullOrEmpty(enclavePlatform)) {
-            // default to load from config
-            return () -> config.getString(Const.Config.CoreApiTokenProp);
+    static String retrieveOperatorKey(JsonObject config) throws Exception {
+        String platform = config.getString(Const.Config.EnclavePlatformProp);
+        if (Strings.isNullOrEmpty(platform) || platform.equals("aws-nitro")) {
+            return config.getString(Const.Config.CoreApiTokenProp);
         }
-        switch (enclavePlatform) {
-            case "aws-nitro": {
-                return () -> config.getString(Const.Config.CoreApiTokenProp);
-            }
-            case "azure-cc": {
-                var vaultName = config.getString(Const.Config.AzureVaultNameProp);
-                var secretName = config.getString(Const.Config.AzureSecretNameProp);
-                return OperatorKeyRetrieverFactory.getAzureOperatorKeyRetriever(vaultName, secretName);
-            }
-            case "gcp-oidc": {
-                var secretVersionName = config.getString(Const.Config.GcpSecretVersionNameProp);
-                return OperatorKeyRetrieverFactory.getGcpOperatorKeyRetriever(secretVersionName);
-            }
-            default: {
-                throw new IllegalArgumentException(String.format("enclave_platform is providing the wrong value: %s", enclavePlatform));
-            }
-        }
+        return switch (platform) {
+            case "azure-cc" -> OperatorKeyRetrieverFactory.getAzureOperatorKeyRetriever(
+                    config.getString(Const.Config.AzureVaultNameProp), config.getString(Const.Config.AzureSecretNameProp)).retrieve();
+            case "gcp-oidc" -> OperatorKeyRetrieverFactory.getGcpOperatorKeyRetriever(
+                    config.getString(Const.Config.GcpSecretVersionNameProp)).retrieve();
+            default -> throw new IllegalArgumentException("enclave_platform is providing the wrong value: " + platform);
+        };
     }
 
     private static int getEnvInt(String name, int defaultValue) {

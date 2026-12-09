@@ -66,12 +66,12 @@ public final class PrivateOperatorConfig {
         }
         DeploymentEnvironment deployment;
         try {
-            deployment = DeploymentEnvironment.valueOf(environment.toUpperCase(Locale.ROOT));
+            deployment = DeploymentEnvironment.valueOf(environment.strip().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new StartupException(platform, "E04: ConfigurationValueError", "environment");
         }
         try {
-            var scope = IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", "").toUpperCase(Locale.ROOT));
+            var scope = IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", "").strip().toUpperCase(Locale.ROOT));
             return new Deployment(scope, deployment);
         } catch (IllegalArgumentException e) {
             throw new StartupException(platform, "E04: ConfigurationValueError", "IDENTITY_SCOPE");

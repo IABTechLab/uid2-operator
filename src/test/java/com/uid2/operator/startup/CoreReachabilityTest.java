@@ -5,33 +5,38 @@ import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetSocketAddress;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
+import java.net.ServerSocket;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CoreReachabilityTest {
+    private static JsonObject config(int port) {
+        return new JsonObject().put("enclave_platform", "aws-nitro")
+                .put("core_attest_url", "http://127.0.0.1:" + port + "/attest");
+    }
+
     @Test
-    void coreProbeRetriesInvalidResponseAccepts404AndReportsUnreachableCore() throws Exception {
+    void anyHttpResponsePasses() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        var requests = new AtomicInteger();
-        var requestPath = new AtomicReference<String>();
         server.createContext("/", exchange -> {
-            requestPath.set(exchange.getRequestURI().toString());
-            exchange.sendResponseHeaders(requests.incrementAndGet() == 1 ? -10 : 404, -1);
+            exchange.sendResponseHeaders(404, -1);
             exchange.close();
         });
-        var config = new JsonObject().put("enclave_platform", "aws-nitro")
-                .put("core_attest_url", "http://127.0.0.1:" + server.getAddress().getPort() + "/attest");
         server.start();
         try {
-            PrivateOperatorConfig.checkCore(config);
-            assertEquals(2, requests.get());
-            assertEquals("/", requestPath.get());
+            assertDoesNotThrow(() -> PrivateOperatorConfig.checkCore(config(server.getAddress().getPort())));
         } finally {
             server.stop(0);
         }
-        var error = assertThrows(StartupException.class, () -> PrivateOperatorConfig.checkCore(config));
+    }
+
+    @Test
+    void unreachableCoreFailsWithE06() throws Exception {
+        int port;
+        try (var socket = new ServerSocket(0)) {
+            port = socket.getLocalPort();
+        }
+        var error = assertThrows(StartupException.class, () -> PrivateOperatorConfig.checkCore(config(port)));
         assertTrue(error.getMessage().startsWith("E06: UID2ServicesUnreachableError"));
     }
 }

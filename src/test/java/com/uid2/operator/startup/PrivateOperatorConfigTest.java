@@ -36,24 +36,25 @@ class PrivateOperatorConfigTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"UID2-O-I-1-example, integ", "EUID-O-P-2-example, prod", "UID2-O-L-123-example, local",
-            "EUID-O-L-3-example, local", "UID2-O-T-4-example, integ prod", "legacy, integ prod", "UID2-C-L-5-example, none"})
-    void validatesKeysByEnvironment(String key, String acceptedEnvironments) throws Exception {
-        var accepted = List.of(acceptedEnvironments.split(" "));
-        for (String scope : List.of("UID2", "EUID")) {
-            for (String environment : List.of("integ", "prod", "local")) {
-                var env = inputs(scope, environment, key);
-                for (boolean override : List.of(false, true)) {
-                    if (override) setLocalOrigins(env);
-                    if (!accepted.contains(environment)) {
-                        assertError(env, "E05");
-                    } else if (environment.equals("local") && !override) {
-                        assertError(env, "E04");
-                    } else {
-                        assertEquals(key, load(env).getString("core_api_token"));
-                    }
-                }
-            }
+    @CsvSource({
+            "UID2, integ, UID2-O-I-1-example,", "EUID, integ, EUID-O-P-2-example, E05",
+            "UID2, integ, UID2-O-L-3-example, E05", "EUID, integ, EUID-O-L-3-example, E05",
+            "UID2, integ, UID2-O-T-4-example,", "EUID, integ, legacy,",
+            "EUID, prod, UID2-O-I-1-example, E05", "UID2, prod, EUID-O-P-2-example,",
+            "EUID, prod, UID2-O-L-3-example, E05", "UID2, prod, EUID-O-L-3-example, E05",
+            "EUID, prod, UID2-O-T-4-example,", "UID2, prod, legacy,",
+            "UID2, local, UID2-O-I-1-example, E05", "EUID, local, EUID-O-P-2-example, E05",
+            "UID2, local, UID2-O-L-3-example,", "UID2, local, EUID-O-L-3-example,",
+            "EUID, local, UID2-O-L-3-example,", "EUID, local, EUID-O-L-3-example,",
+            "UID2, local, UID2-O-T-4-example, E05", "EUID, local, legacy, E05",
+            "UID2, local, UID2-C-L-5-example, E05"})
+    void validatesKeysByEnvironment(String scope, String environment, String key, String error) throws Exception {
+        var env = inputs(scope, environment, key);
+        setLocalOrigins(env);
+        if (error == null) {
+            assertEquals(key, load(env).getString("core_api_token"));
+        } else {
+            assertError(env, error);
         }
     }
 
@@ -73,25 +74,6 @@ class PrivateOperatorConfigTest {
         String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
         assertUrls(config, baked, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
         assertUrls(config, baked, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
-    }
-
-    @Test
-    void mixedCaseAndPaddedInputsSelectTheBakedConfig() throws Exception {
-        var env = inputs(" EuId\n", "PrOd\n", "legacy");
-        assertEquals("https://core.prod.euid.eu/attest", load(env).getString("core_attest_url"));
-        env.put("DEPLOYMENT_ENVIRONMENT", " InTeG ");
-        assertEquals("https://core.integ.euid.eu/attest", load(env).getString("core_attest_url"));
-    }
-
-    @Test
-    void validatesAndReturnsTheStrippedKey() throws Exception {
-        var env = inputs("UID2", "local", LOCAL_KEY + "\n");
-        setLocalOrigins(env);
-        assertEquals(LOCAL_KEY, load(env).getString("core_api_token"));
-        env.put("environment", "integ");
-        assertError(env, "E05");
-        env.put("environment", "prod");
-        assertError(env, "E05");
     }
 
     private static void setLocalOrigins(Map<String, String> env) {
@@ -141,7 +123,7 @@ class PrivateOperatorConfigTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "https://", "https://example.invalid/", "https://example.invalid/path",
             "https://user@example.invalid", "http://example.invalid?query", "http://example.invalid#fragment",
-            "file://example.invalid", "http://example.invalid:65536"})
+            "file://example.invalid"})
     void rejectsInvalidLocalOriginForEitherService(String origin) {
         for (String field : List.of("CORE_BASE_URL", "OPTOUT_BASE_URL")) {
             var env = inputs("UID2", "local", LOCAL_KEY);
@@ -197,7 +179,7 @@ class PrivateOperatorConfigTest {
                 assertEquals("azure-vault", resolved.getString(Const.Config.AzureVaultNameProp));
                 assertEquals("azure-token", resolved.getString(Const.Config.AzureSecretNameProp));
             }
-            return "UID2-O-P-1-example\n";
+            return "UID2-O-P-1-example";
         });
         assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
     }

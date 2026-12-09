@@ -98,6 +98,10 @@ public class Main {
     private final int requestedServiceInstances;
 
     public Main(Vertx vertx, JsonObject config) throws Exception {
+        this(vertx, config, createOperatorKeyRetriever(config).retrieve());
+    }
+
+    Main(Vertx vertx, JsonObject config, String operatorKey) throws Exception {
         this.vertx = vertx;
         this.config = config;
 
@@ -123,9 +127,6 @@ public class Main {
         this.uidInstanceIdProvider = new UidInstanceIdProvider(config);
 
         String coreAttestUrl = this.config.getString(Const.Config.CoreAttestUrlProp);
-
-        var operatorKeyRetriever = createOperatorKeyRetriever(this.config);
-        var operatorKey = operatorKeyRetriever.retrieve();
 
         DownloadCloudStorage fsStores;
         if (coreAttestUrl != null) {
@@ -275,7 +276,7 @@ public class Main {
             try {
                 JsonObject config = PrivateOperatorConfig.load(Path.of("conf"), System.getenv(), c -> createOperatorKeyRetriever(c).retrieve());
                 PrivateOperatorConfig.checkCore(config);
-                new Main(vertx, config).run();
+                new Main(vertx, config, config.getString(Const.Config.CoreApiTokenProp)).run();
             } catch (Exception e) {
                 LOGGER.error("Error: " + e.getMessage(), e);
                 ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown

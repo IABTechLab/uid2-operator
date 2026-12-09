@@ -1,7 +1,9 @@
-package com.uid2.operator;
+package com.uid2.operator.startup;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import com.uid2.operator.MemoryAppender;
+import com.uid2.operator.Const;
 import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +31,10 @@ class PrivateOperatorConfigTest {
                 "environment", environment, "operator_key", key, "uid_instance_id_prefix", "test-instance"));
     }
 
+    private static JsonObject load(Map<String, String> env) throws Exception {
+        return PrivateOperatorConfig.load(CONF, env, config -> config.getString(Const.Config.CoreApiTokenProp));
+    }
+
     @ParameterizedTest
     @CsvSource({"UID2-O-I-1-example, integ", "EUID-O-P-2-example, prod", "UID2-O-L-123-example, local",
             "EUID-O-L-3-example, local", "UID2-O-T-4-example, integ prod", "legacy, integ prod"})
@@ -44,7 +50,7 @@ class PrivateOperatorConfigTest {
                     } else if (environment.equals("local") && !override) {
                         assertError(env, "E04");
                     } else {
-                        assertEquals(key, PrivateOperatorConfig.load(CONF, env).getString("core_api_token"));
+                        assertEquals(key, load(env).getString("core_api_token"));
                     }
                 }
             }
@@ -59,7 +65,7 @@ class PrivateOperatorConfigTest {
         var baked = new JsonObject(Files.readString(CONF.resolve(identityScope + "-" + environment + "-config.json")));
         var env = inputs(scope, environment, local ? LOCAL_KEY : "legacy");
         setLocalOrigins(env);
-        var config = PrivateOperatorConfig.load(CONF, env);
+        var config = load(env);
         assertEquals("test-instance", config.getString("uid_instance_id_prefix"));
         assertEquals(identityScope, config.getString("identity_scope"));
         assertEquals("aws-nitro", config.getString("enclave_platform"));
@@ -67,6 +73,25 @@ class PrivateOperatorConfigTest {
         String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
         assertUrls(config, baked, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
         assertUrls(config, baked, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
+    }
+
+    @Test
+    void mixedCaseInputsSelectTheBakedConfig() throws Exception {
+        var env = inputs("EuId", "PrOd", "legacy");
+        assertEquals("https://core.prod.euid.eu/attest", load(env).getString("core_attest_url"));
+        env.put("DEPLOYMENT_ENVIRONMENT", "InTeG");
+        assertEquals("https://core.integ.euid.eu/attest", load(env).getString("core_attest_url"));
+    }
+
+    @Test
+    void validatesAndReturnsTheStrippedKey() throws Exception {
+        var env = inputs("UID2", "local", LOCAL_KEY + "\n");
+        setLocalOrigins(env);
+        assertEquals(LOCAL_KEY, load(env).getString("core_api_token"));
+        env.put("environment", "integ");
+        assertError(env, "E05");
+        env.put("environment", "prod");
+        assertError(env, "E05");
     }
 
     private static void setLocalOrigins(Map<String, String> env) {
@@ -143,10 +168,30 @@ class PrivateOperatorConfigTest {
         env.put("VAULT_NAME", "example");
         for (String missing : java.util.Arrays.asList(null, " ")) {
             env.put(field, missing);
-            var error = assertThrows(StartupException.class, () -> PrivateOperatorConfig.load(CONF, env));
+            var error = assertThrows(StartupException.class, () -> load(env));
             assertTrue(error.getMessage().startsWith("E03: ConfigurationMissingError\n" + field));
             assertTrue(error.getMessage().contains(guide));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"gcp-oidc", "azure-cc"})
+    void retrievesKeyUsingPlatformSecretLocation(String platform) throws Exception {
+        var env = inputs("UID2", "prod", "ignored");
+        env.put("enclave_platform", platform);
+        env.put("API_TOKEN_SECRET_NAME", "gcp-token");
+        env.put("VAULT_NAME", "azure-vault");
+        env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
+        var config = PrivateOperatorConfig.load(CONF, env, resolved -> {
+            if (platform.equals("gcp-oidc")) {
+                assertEquals("gcp-token", resolved.getString(Const.Config.GcpSecretVersionNameProp));
+            } else {
+                assertEquals("azure-vault", resolved.getString(Const.Config.AzureVaultNameProp));
+                assertEquals("azure-token", resolved.getString(Const.Config.AzureSecretNameProp));
+            }
+            return "UID2-O-P-1-example\n";
+        });
+        assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
     }
 
     @Test
@@ -162,7 +207,7 @@ class PrivateOperatorConfigTest {
         logs.start();
         logger.addAppender(logs);
         try {
-            var config = PrivateOperatorConfig.load(CONF, env);
+            var config = load(env);
             assertEquals("https://core-prod.uidapi.com/attest", config.getString("core_attest_url"));
             assertEquals("legacy", config.getString("core_api_token"));
             var warnings = logs.search("", Level.WARN);
@@ -180,7 +225,7 @@ class PrivateOperatorConfigTest {
     }
 
     private static void assertError(Map<String, String> env, String code) {
-        var error = assertThrows(StartupException.class, () -> PrivateOperatorConfig.load(CONF, env));
+        var error = assertThrows(StartupException.class, () -> load(env));
         assertTrue(error.getMessage().startsWith(code), error::getMessage);
         assertTrue(error.getMessage().contains("operator-guide-aws-marketplace"));
     }

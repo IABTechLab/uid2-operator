@@ -9,6 +9,7 @@ import com.uid2.operator.monitoring.OperatorMetrics;
 import com.uid2.operator.monitoring.StatsCollectorVerticle;
 import com.uid2.operator.reader.RotatingCloudEncryptionKeyApiProvider;
 import com.uid2.operator.service.*;
+import com.uid2.operator.startup.PrivateOperatorConfig;
 import com.uid2.operator.store.*;
 import com.uid2.operator.store.BootstrapConfigStore;
 import com.uid2.operator.vertx.Endpoints;
@@ -95,10 +96,7 @@ public class Main {
     private final int requestedServiceInstances;
 
     public Main(Vertx vertx, JsonObject config) throws Exception {
-        this(vertx, config, retrieveOperatorKey(config));
-    }
-
-    private Main(Vertx vertx, JsonObject config, String operatorKey) throws Exception {
+        String operatorKey = config.getString(Const.Config.CoreApiTokenProp);
         this.vertx = vertx;
         this.config = config;
 
@@ -269,53 +267,39 @@ public class Main {
         java.security.Security.setProperty("networkaddress.cache.ttl" , "60");
 
         Vertx vertx = createVertx();
-        try {
-            loadStartupConfig(vertx, (config, key) -> new Main(vertx, config, key).run());
-        } catch (Exception e) {
-            exitOnStartupFailure(vertx, e);
-        }
+        loadStartupConfig(vertx, System.getenv())
+                .compose(config -> vertx.executeBlocking(() -> {
+                    new Main(vertx, config).run();
+                    return null;
+                }))
+                .onFailure(error -> exitOnStartupFailure(vertx, error));
     }
 
-    @FunctionalInterface
-    interface OnStartupConfig {
-        void start(JsonObject config, String operatorKey) throws Exception;
-    }
-
-    static void loadStartupConfig(Vertx vertx, OnStartupConfig onConfig) throws Exception {
-        Map<String, String> env = System.getenv();
+    static Future<JsonObject> loadStartupConfig(Vertx vertx, Map<String, String> env) {
         if (env.containsKey(Const.Config.EnclavePlatformProp)) {
-            JsonObject config = PrivateOperatorConfig.load(Path.of("conf"), env);
-            PrivateOperatorConfig.checkCore(config);
-            onConfig.start(config, config.getString(Const.Config.CoreApiTokenProp));
-            return;
+            return vertx.executeBlocking(() -> {
+                var config = PrivateOperatorConfig.load(Path.of("conf"), env, Main::retrieveOperatorKey);
+                PrivateOperatorConfig.checkCore(config);
+                return config;
+            });
         }
 
         final String vertxConfigPath = System.getProperty(Const.Config.VERTX_CONFIG_PATH_PROP);
         if (vertxConfigPath != null) {
             LOGGER.info("Running CUSTOM CONFIG mode, config: {}", vertxConfigPath);
         }
-        else if (!Utils.isProductionEnvironment()) {
+        else if (!env.containsKey("KUBERNETES_SERVICE_HOST")) {
             LOGGER.info("Running LOCAL DEBUG mode, config: {}", Const.Config.LOCAL_CONFIG_PATH);
             System.setProperty(Const.Config.VERTX_CONFIG_PATH_PROP, Const.Config.LOCAL_CONFIG_PATH);
         } else {
             LOGGER.info("Running PRODUCTION mode, config: {}", Const.Config.OVERRIDE_CONFIG_PATH);
         }
 
-        VertxUtils.createConfigRetriever(vertx).getConfig(ar -> {
-            if (ar.failed()) {
-                LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
-                return;
-            }
-            try {
-                JsonObject config = ar.result();
-                onConfig.start(config, retrieveOperatorKey(config));
-            } catch (Exception e) {
-                exitOnStartupFailure(vertx, e);
-            }
-        });
+        return Future.<JsonObject>future(promise -> VertxUtils.createConfigRetriever(vertx).getConfig(promise))
+                .compose(config -> vertx.executeBlocking(() -> config.put(Const.Config.CoreApiTokenProp, retrieveOperatorKey(config))));
     }
 
-    private static void exitOnStartupFailure(Vertx vertx, Exception e) {
+    private static void exitOnStartupFailure(Vertx vertx, Throwable e) {
         LOGGER.error("Error: " + e.getMessage(), e);
         ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
         vertx.close();
@@ -641,7 +625,7 @@ public class Main {
         return new AttestationResponseHandler(vertx, attestationUrl, clientApiToken, operatorType, this.appVersion, attestationProvider, responseWatcher, CloudUtils.defaultProxy, this.uidInstanceIdProvider);
     }
 
-    static String retrieveOperatorKey(JsonObject config) throws Exception {
+    private static String retrieveOperatorKey(JsonObject config) throws Exception {
         String platform = config.getString(Const.Config.EnclavePlatformProp);
         if (Strings.isNullOrEmpty(platform) || platform.equals("aws-nitro")) {
             return config.getString(Const.Config.CoreApiTokenProp);

@@ -76,10 +76,10 @@ class PrivateOperatorConfigTest {
     }
 
     @Test
-    void mixedCaseInputsSelectTheBakedConfig() throws Exception {
-        var env = inputs("EuId", "PrOd", "legacy");
+    void mixedCaseAndPaddedInputsSelectTheBakedConfig() throws Exception {
+        var env = inputs(" EuId\n", "PrOd\n", "legacy");
         assertEquals("https://core.prod.euid.eu/attest", load(env).getString("core_attest_url"));
-        env.put("DEPLOYMENT_ENVIRONMENT", "InTeG");
+        env.put("DEPLOYMENT_ENVIRONMENT", " InTeG ");
         assertEquals("https://core.integ.euid.eu/attest", load(env).getString("core_attest_url"));
     }
 

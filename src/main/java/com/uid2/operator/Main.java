@@ -276,7 +276,7 @@ public class Main {
     }
 
     static Future<JsonObject> loadStartupConfig(Vertx vertx, Map<String, String> env) {
-        if (env.containsKey(Const.Config.EnclavePlatformProp)) {
+        if (!Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp))) {
             return vertx.executeBlocking(() -> {
                 var config = PrivateOperatorConfig.load(Path.of("conf"), env, Main::retrieveOperatorKey);
                 PrivateOperatorConfig.checkCore(config);

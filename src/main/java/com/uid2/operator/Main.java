@@ -10,7 +10,6 @@ import com.uid2.operator.monitoring.StatsCollectorVerticle;
 import com.uid2.operator.reader.RotatingCloudEncryptionKeyApiProvider;
 import com.uid2.operator.service.*;
 import com.uid2.operator.startup.PrivateOperatorConfig;
-import com.uid2.operator.startup.StartupConfig;
 import com.uid2.operator.store.*;
 import com.uid2.operator.store.BootstrapConfigStore;
 import com.uid2.operator.vertx.Endpoints;
@@ -96,7 +95,8 @@ public class Main {
     private final UidInstanceIdProvider uidInstanceIdProvider;
     private final int requestedServiceInstances;
 
-    public Main(Vertx vertx, JsonObject config, String operatorKey) throws Exception {
+    public Main(Vertx vertx, JsonObject config) throws Exception {
+        String operatorKey = config.getString(Const.Config.CoreApiTokenProp);
         this.vertx = vertx;
         this.config = config;
 
@@ -268,19 +268,19 @@ public class Main {
 
         Vertx vertx = createVertx();
         loadStartupConfig(vertx, System.getenv())
-                .compose(startup -> vertx.executeBlocking(() -> {
-                    new Main(vertx, startup.config(), startup.operatorKey()).run();
+                .compose(config -> vertx.executeBlocking(() -> {
+                    new Main(vertx, config).run();
                     return null;
                 }))
                 .onFailure(error -> exitOnStartupFailure(vertx, error));
     }
 
-    static Future<StartupConfig> loadStartupConfig(Vertx vertx, Map<String, String> env) {
+    static Future<JsonObject> loadStartupConfig(Vertx vertx, Map<String, String> env) {
         if (!Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp))) {
             return vertx.executeBlocking(() -> {
-                var startup = PrivateOperatorConfig.load(Path.of("conf"), env, Main::retrieveOperatorKey);
-                PrivateOperatorConfig.checkCore(startup.config());
-                return startup;
+                var config = PrivateOperatorConfig.load(Path.of("conf"), env, Main::retrieveOperatorKey);
+                PrivateOperatorConfig.checkCore(config);
+                return config;
             });
         }
 
@@ -296,7 +296,7 @@ public class Main {
         }
 
         return Future.<JsonObject>future(promise -> VertxUtils.createConfigRetriever(vertx).getConfig(promise))
-                .compose(config -> vertx.executeBlocking(() -> new StartupConfig(config, retrieveOperatorKey(config))));
+                .compose(config -> vertx.executeBlocking(() -> config.put(Const.Config.CoreApiTokenProp, retrieveOperatorKey(config))));
     }
 
     private static void exitOnStartupFailure(Vertx vertx, Throwable e) {

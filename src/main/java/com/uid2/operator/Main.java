@@ -3,6 +3,7 @@ package com.uid2.operator;
 import ch.qos.logback.classic.LoggerContext;
 import com.google.common.base.Strings;
 import com.uid2.enclave.IAttestationProvider;
+import com.uid2.enclave.IOperatorKeyRetriever;
 import com.uid2.operator.model.KeyManager;
 import com.uid2.operator.monitoring.IStatsCollectorQueue;
 import com.uid2.operator.monitoring.OperatorMetrics;
@@ -43,6 +44,7 @@ import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
 import io.micrometer.prometheus.PrometheusRenameFilter;
+import io.vertx.config.ConfigRetriever;
 import io.vertx.core.*;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.json.JsonObject;
@@ -96,7 +98,6 @@ public class Main {
     private final int requestedServiceInstances;
 
     public Main(Vertx vertx, JsonObject config) throws Exception {
-        String operatorKey = config.getString(Const.Config.CoreApiTokenProp);
         this.vertx = vertx;
         this.config = config;
 
@@ -122,6 +123,9 @@ public class Main {
         this.uidInstanceIdProvider = new UidInstanceIdProvider(config);
 
         String coreAttestUrl = this.config.getString(Const.Config.CoreAttestUrlProp);
+
+        var operatorKeyRetriever = createOperatorKeyRetriever(this.config);
+        var operatorKey = operatorKeyRetriever.retrieve();
 
         DownloadCloudStorage fsStores;
         if (coreAttestUrl != null) {
@@ -266,44 +270,55 @@ public class Main {
 
         java.security.Security.setProperty("networkaddress.cache.ttl" , "60");
 
-        Vertx vertx = createVertx();
-        loadStartupConfig(vertx, System.getenv())
-                .compose(config -> vertx.executeBlocking(() -> {
-                    new Main(vertx, config).run();
-                    return null;
-                }))
-                .onFailure(error -> exitOnStartupFailure(vertx, error));
-    }
-
-    static Future<JsonObject> loadStartupConfig(Vertx vertx, Map<String, String> env) {
-        if (!Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp))) {
-            return vertx.executeBlocking(() -> {
-                var config = PrivateOperatorConfig.load(Path.of("conf"), env, Main::retrieveOperatorKey);
+        if (isPrivateOperator(System.getenv())) {
+            Vertx vertx = createVertx();
+            try {
+                JsonObject config = PrivateOperatorConfig.load(Path.of("conf"), System.getenv(), c -> createOperatorKeyRetriever(c).retrieve());
                 PrivateOperatorConfig.checkCore(config);
-                return config;
-            });
+                new Main(vertx, config).run();
+            } catch (Exception e) {
+                LOGGER.error("Error: " + e.getMessage(), e);
+                ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
+                vertx.close();
+                System.exit(1);
+            }
+            return;
         }
 
         final String vertxConfigPath = System.getProperty(Const.Config.VERTX_CONFIG_PATH_PROP);
         if (vertxConfigPath != null) {
             LOGGER.info("Running CUSTOM CONFIG mode, config: {}", vertxConfigPath);
         }
-        else if (!env.containsKey("KUBERNETES_SERVICE_HOST")) {
+        else if (!Utils.isProductionEnvironment()) {
             LOGGER.info("Running LOCAL DEBUG mode, config: {}", Const.Config.LOCAL_CONFIG_PATH);
             System.setProperty(Const.Config.VERTX_CONFIG_PATH_PROP, Const.Config.LOCAL_CONFIG_PATH);
         } else {
             LOGGER.info("Running PRODUCTION mode, config: {}", Const.Config.OVERRIDE_CONFIG_PATH);
         }
 
-        return Future.<JsonObject>future(promise -> VertxUtils.createConfigRetriever(vertx).getConfig(promise))
-                .compose(config -> vertx.executeBlocking(() -> config.put(Const.Config.CoreApiTokenProp, retrieveOperatorKey(config))));
+        Vertx vertx = createVertx();
+        ConfigRetriever configRetriever = VertxUtils.createConfigRetriever(vertx);
+
+        configRetriever.getConfig(ar -> {
+            if (ar.failed()) {
+                LOGGER.error("Unable to read config: " + ar.cause().getMessage(), ar.cause());
+                return;
+            }
+
+            try {
+                Main app = new Main(vertx, ar.result());
+                app.run();
+            } catch (Exception e) {
+                LOGGER.error("Error: " + e.getMessage(), e);
+                ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
+                vertx.close();
+                System.exit(1);
+            }
+        });
     }
 
-    private static void exitOnStartupFailure(Vertx vertx, Throwable e) {
-        LOGGER.error("Error: " + e.getMessage(), e);
-        ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
-        vertx.close();
-        System.exit(1);
+    static boolean isPrivateOperator(Map<String, String> env) {
+        return !Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp));
     }
 
     private ICloudStorage configureMockOptOutStore() {
@@ -625,18 +640,29 @@ public class Main {
         return new AttestationResponseHandler(vertx, attestationUrl, clientApiToken, operatorType, this.appVersion, attestationProvider, responseWatcher, CloudUtils.defaultProxy, this.uidInstanceIdProvider);
     }
 
-    private static String retrieveOperatorKey(JsonObject config) throws Exception {
-        String platform = config.getString(Const.Config.EnclavePlatformProp);
-        if (Strings.isNullOrEmpty(platform) || platform.equals("aws-nitro")) {
-            return config.getString(Const.Config.CoreApiTokenProp);
+    private static IOperatorKeyRetriever createOperatorKeyRetriever(JsonObject config) throws Exception {
+        var enclavePlatform = config.getString("enclave_platform");
+        if (Strings.isNullOrEmpty(enclavePlatform)) {
+            // default to load from config
+            return () -> config.getString(Const.Config.CoreApiTokenProp);
         }
-        return switch (platform) {
-            case "azure-cc" -> OperatorKeyRetrieverFactory.getAzureOperatorKeyRetriever(
-                    config.getString(Const.Config.AzureVaultNameProp), config.getString(Const.Config.AzureSecretNameProp)).retrieve();
-            case "gcp-oidc" -> OperatorKeyRetrieverFactory.getGcpOperatorKeyRetriever(
-                    config.getString(Const.Config.GcpSecretVersionNameProp)).retrieve();
-            default -> throw new IllegalArgumentException("enclave_platform is providing the wrong value: " + platform);
-        };
+        switch (enclavePlatform) {
+            case "aws-nitro": {
+                return () -> config.getString(Const.Config.CoreApiTokenProp);
+            }
+            case "azure-cc": {
+                var vaultName = config.getString(Const.Config.AzureVaultNameProp);
+                var secretName = config.getString(Const.Config.AzureSecretNameProp);
+                return OperatorKeyRetrieverFactory.getAzureOperatorKeyRetriever(vaultName, secretName);
+            }
+            case "gcp-oidc": {
+                var secretVersionName = config.getString(Const.Config.GcpSecretVersionNameProp);
+                return OperatorKeyRetrieverFactory.getGcpOperatorKeyRetriever(secretVersionName);
+            }
+            default: {
+                throw new IllegalArgumentException(String.format("enclave_platform is providing the wrong value: %s", enclavePlatform));
+            }
+        }
     }
 
     private static int getEnvInt(String name, int defaultValue) {

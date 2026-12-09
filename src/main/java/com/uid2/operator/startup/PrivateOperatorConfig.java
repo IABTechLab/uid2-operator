@@ -14,7 +14,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,7 +29,6 @@ public final class PrivateOperatorConfig {
     static final List<String> OPTOUT_URLS = List.of("optout_metadata_path", "optout_api_uri");
     private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-(.)-([IPL])-\\d+-.*");
 
-    private static final int CORE_ATTEMPTS = 3;
     private static final int CORE_TIMEOUT_MS = 5000;
 
     @FunctionalInterface
@@ -37,15 +36,7 @@ public final class PrivateOperatorConfig {
         String retrieve(JsonObject config) throws Exception;
     }
 
-    private enum DeploymentEnvironment {
-        INTEG("I"), PROD("P"), LOCAL("L");
-
-        final String keyLetter;
-
-        DeploymentEnvironment(String keyLetter) {
-            this.keyLetter = keyLetter;
-        }
-    }
+    private enum DeploymentEnvironment { INTEG, PROD, LOCAL }
 
     private record Deployment(IdentityScope scope, DeploymentEnvironment environment) {}
 
@@ -64,14 +55,11 @@ public final class PrivateOperatorConfig {
         if (environment == null || environment.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "environment");
         }
-        DeploymentEnvironment deployment;
+        var deployment = Arrays.stream(DeploymentEnvironment.values())
+                .filter(e -> e.name().toLowerCase(Locale.ROOT).equals(environment)).findFirst()
+                .orElseThrow(() -> new StartupException(platform, "E04: ConfigurationValueError", "environment"));
         try {
-            deployment = DeploymentEnvironment.valueOf(environment.strip().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new StartupException(platform, "E04: ConfigurationValueError", "environment");
-        }
-        try {
-            var scope = IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", "").strip().toUpperCase(Locale.ROOT));
+            var scope = IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", ""));
             return new Deployment(scope, deployment);
         } catch (IllegalArgumentException e) {
             throw new StartupException(platform, "E04: ConfigurationValueError", "IDENTITY_SCOPE");
@@ -100,11 +88,10 @@ public final class PrivateOperatorConfig {
         if (key == null || key.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "operator_key");
         }
-        key = key.strip();
         var match = KEY.matcher(key);
         boolean local = environment == DeploymentEnvironment.LOCAL;
         boolean valid = match.matches()
-                ? environment.keyLetter.equals(match.group(2)) && (!local || "O".equals(match.group(1)))
+                ? environment.name().charAt(0) == match.group(2).charAt(0) && (!local || "O".equals(match.group(1)))
                 : !local;
         if (!valid) {
             throw new StartupException(platform, "E05: OperatorKeyValidationError", "operator_key");
@@ -140,8 +127,7 @@ public final class PrivateOperatorConfig {
         try {
             origin = new URI(inputs.getOrDefault(name, "")).parseServerAuthority();
             if (!("http".equalsIgnoreCase(origin.getScheme()) || "https".equalsIgnoreCase(origin.getScheme()))
-                    || origin.getHost() == null || origin.getRawAuthority().endsWith(":")
-                    || origin.getPort() == 0 || origin.getPort() > 65535 || origin.getUserInfo() != null
+                    || origin.getHost() == null || origin.getUserInfo() != null
                     || !origin.getRawPath().isEmpty() || origin.getRawQuery() != null || origin.getRawFragment() != null) {
                 throw new StartupException(platform, "E04: ConfigurationValueError", name);
             }
@@ -158,22 +144,10 @@ public final class PrivateOperatorConfig {
     public static void checkCore(JsonObject config) {
         URI origin = URI.create(config.getString(Const.Config.CoreAttestUrlProp)).resolve("/");
         var platform = EnclavePlatform.fromConfig(config.getString(Const.Config.EnclavePlatformProp));
-        for (int attempt = 1; ; attempt++) {
-            try {
-                probeCore(origin);
-                return;
-            } catch (IOException e) {
-                if (attempt == CORE_ATTEMPTS) {
-                    throw new StartupException(platform, "E06: UID2ServicesUnreachableError", origin.toString(), e);
-                }
-                LOGGER.warn("Core probe to {} failed on attempt {} of {}. Retrying in {} s: {}", origin, attempt, CORE_ATTEMPTS, attempt, e.toString());
-            }
-            try {
-                Thread.sleep(Duration.ofSeconds(attempt));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new StartupException(platform, "E06: UID2ServicesUnreachableError", origin.toString(), e);
-            }
+        try {
+            probeCore(origin);
+        } catch (IOException e) {
+            throw new StartupException(platform, "E06: UID2ServicesUnreachableError", origin.toString(), e);
         }
     }
 

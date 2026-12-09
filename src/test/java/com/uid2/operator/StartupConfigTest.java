@@ -43,9 +43,9 @@ class StartupConfigTest {
         // The shared retriever creates its own environment store through ServiceLoader.
         var envStore = new EnvVariablesConfigStoreFactory(() -> env);
         try (var ignored = mockConstruction(EnvVariablesConfigStoreFactory.class, withSettings().defaultAnswer(delegatesTo(envStore)))) {
-            var startup = Main.loadStartupConfig(vertx, env).toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
-            assertEquals("public-test-key", startup.operatorKey());
-            assertEquals("http://core.invalid/attest", startup.config().getString("core_attest_url"));
+            var config = Main.loadStartupConfig(vertx, env).toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals("public-test-key", config.getString("core_api_token"));
+            assertEquals("http://core.invalid/attest", config.getString("core_attest_url"));
         }
     }
 

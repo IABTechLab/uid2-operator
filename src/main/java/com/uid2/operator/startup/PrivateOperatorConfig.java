@@ -49,15 +49,14 @@ public final class PrivateOperatorConfig {
 
     private record Deployment(IdentityScope scope, DeploymentEnvironment environment) {}
 
-    public static StartupConfig load(Path directory, Map<String, String> inputs, KeyRetriever keyRetriever) throws Exception {
+    public static JsonObject load(Path directory, Map<String, String> inputs, KeyRetriever keyRetriever) throws Exception {
         var platform = EnclavePlatform.fromConfig(inputs.get(Const.Config.EnclavePlatformProp));
         var deployment = resolveDeployment(inputs, platform);
         var config = readBakedConfig(directory, deployment);
         applyPlatformInputs(config, inputs, platform);
-        String key = platform == EnclavePlatform.AWS_NITRO ? inputs.get("operator_key") : keyRetriever.retrieve(config);
-        key = validateKey(key, deployment.environment(), platform);
+        String key = validateKey(keyRetriever.retrieve(config), deployment.environment(), platform);
         applyLocalOverrides(config, inputs, deployment.environment(), platform);
-        return new StartupConfig(config, key);
+        return config.put(Const.Config.CoreApiTokenProp, key);
     }
 
     private static Deployment resolveDeployment(Map<String, String> inputs, EnclavePlatform platform) {
@@ -90,7 +89,7 @@ public final class PrivateOperatorConfig {
             config.put("uid_instance_id_prefix", inputs.get("uid_instance_id_prefix"));
         }
         switch (platform) {
-            case AWS_NITRO -> {}
+            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, inputs.get("operator_key"));
             case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required(inputs, "API_TOKEN_SECRET_NAME", platform));
             case AZURE_CC -> config.put(Const.Config.AzureVaultNameProp, required(inputs, "VAULT_NAME", platform))
                     .put(Const.Config.AzureSecretNameProp, required(inputs, "OPERATOR_KEY_SECRET_NAME", platform));

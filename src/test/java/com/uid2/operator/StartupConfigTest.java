@@ -7,8 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -30,10 +33,12 @@ class StartupConfigTest {
         vertx.close().toCompletionStage().toCompletableFuture().join();
     }
 
-    @Test
-    void publicOperatorReadsEnvironment() throws Exception {
-        var env = Map.of("KUBERNETES_SERVICE_HOST", "local", "core_api_token", "public-test-key",
-                "core_attest_url", "http://core.invalid/attest");
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void publicOperatorReadsEnvironment(boolean emptyEnclavePlatform) throws Exception {
+        var env = new HashMap<>(Map.of("KUBERNETES_SERVICE_HOST", "local", "core_api_token", "public-test-key",
+                "core_attest_url", "http://core.invalid/attest"));
+        if (emptyEnclavePlatform) env.put("enclave_platform", "");
         System.clearProperty(Const.Config.VERTX_CONFIG_PATH_PROP);
         // The shared retriever creates its own environment store through ServiceLoader.
         var envStore = new EnvVariablesConfigStoreFactory(() -> env);

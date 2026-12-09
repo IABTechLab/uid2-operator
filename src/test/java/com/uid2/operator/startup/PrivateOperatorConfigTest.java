@@ -31,12 +31,8 @@ class PrivateOperatorConfigTest {
                 "environment", environment, "operator_key", key, "uid_instance_id_prefix", "test-instance"));
     }
 
-    private static StartupConfig loadStartup(Map<String, String> env) throws Exception {
-        return PrivateOperatorConfig.load(CONF, env, config -> fail("AWS reads the key from its inputs"));
-    }
-
     private static JsonObject load(Map<String, String> env) throws Exception {
-        return loadStartup(env).config();
+        return PrivateOperatorConfig.load(CONF, env, config -> config.getString(Const.Config.CoreApiTokenProp));
     }
 
     @ParameterizedTest
@@ -54,9 +50,7 @@ class PrivateOperatorConfigTest {
                     } else if (environment.equals("local") && !override) {
                         assertError(env, "E04");
                     } else {
-                        var startup = loadStartup(env);
-                        assertEquals(key, startup.operatorKey());
-                        assertNull(startup.config().getString("core_api_token"));
+                        assertEquals(key, load(env).getString("core_api_token"));
                     }
                 }
             }
@@ -93,7 +87,7 @@ class PrivateOperatorConfigTest {
     void validatesAndReturnsTheStrippedKey() throws Exception {
         var env = inputs("UID2", "local", LOCAL_KEY + "\n");
         setLocalOrigins(env);
-        assertEquals(LOCAL_KEY, loadStartup(env).operatorKey());
+        assertEquals(LOCAL_KEY, load(env).getString("core_api_token"));
         env.put("environment", "integ");
         assertError(env, "E05");
         env.put("environment", "prod");
@@ -196,7 +190,7 @@ class PrivateOperatorConfigTest {
         env.put("API_TOKEN_SECRET_NAME", "gcp-token");
         env.put("VAULT_NAME", "azure-vault");
         env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
-        var startup = PrivateOperatorConfig.load(CONF, env, resolved -> {
+        var config = PrivateOperatorConfig.load(CONF, env, resolved -> {
             if (platform.equals("gcp-oidc")) {
                 assertEquals("gcp-token", resolved.getString(Const.Config.GcpSecretVersionNameProp));
             } else {
@@ -205,8 +199,7 @@ class PrivateOperatorConfigTest {
             }
             return "UID2-O-P-1-example\n";
         });
-        assertEquals("UID2-O-P-1-example", startup.operatorKey());
-        assertNull(startup.config().getString(Const.Config.CoreApiTokenProp));
+        assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
     }
 
     @Test
@@ -222,11 +215,9 @@ class PrivateOperatorConfigTest {
         logs.start();
         logger.addAppender(logs);
         try {
-            var startup = loadStartup(env);
-            var config = startup.config();
+            var config = load(env);
             assertEquals("https://core-prod.uidapi.com/attest", config.getString("core_attest_url"));
-            assertEquals("legacy", startup.operatorKey());
-            assertNull(config.getString("core_api_token"));
+            assertEquals("legacy", config.getString("core_api_token"));
             var warnings = logs.search("", Level.WARN);
             assertEquals(1, warnings.size());
             String warning = warnings.getFirst().getFormattedMessage();

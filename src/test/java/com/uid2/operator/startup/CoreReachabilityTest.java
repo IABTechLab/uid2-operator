@@ -24,7 +24,7 @@ class CoreReachabilityTest {
         });
         server.start();
         try {
-            assertDoesNotThrow(() -> PrivateOperatorConfig.checkCore(config(server.getAddress().getPort())));
+            assertDoesNotThrow(() -> EnclaveImageConfig.checkCore(config(server.getAddress().getPort())));
         } finally {
             server.stop(0);
         }
@@ -36,7 +36,7 @@ class CoreReachabilityTest {
         try (var socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        var error = assertThrows(StartupException.class, () -> PrivateOperatorConfig.checkCore(config(port)));
+        var error = assertThrows(StartupException.class, () -> EnclaveImageConfig.checkCore(config(port)));
         assertTrue(error.getMessage().startsWith("E06: UID2ServicesUnreachableError"));
     }
 }

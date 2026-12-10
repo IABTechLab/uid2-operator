@@ -101,7 +101,7 @@ public class Main {
         this(vertx, config, createOperatorKeyRetriever(config).retrieve());
     }
 
-    Main(Vertx vertx, JsonObject config, String operatorKey) throws Exception {
+    private Main(Vertx vertx, JsonObject config, String operatorKey) throws Exception {
         this.vertx = vertx;
         this.config = config;
 

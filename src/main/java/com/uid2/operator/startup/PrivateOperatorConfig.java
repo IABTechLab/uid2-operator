@@ -3,6 +3,7 @@ package com.uid2.operator.startup;
 import com.uid2.operator.Const;
 import com.uid2.operator.model.IdentityScope;
 import com.uid2.shared.cloud.CloudUtils;
+import com.uid2.shared.secure.Environment;
 import io.vertx.core.json.JsonObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,9 +37,7 @@ public final class PrivateOperatorConfig {
         String retrieve(JsonObject config) throws Exception;
     }
 
-    private enum DeploymentEnvironment { INTEG, PROD, LOCAL }
-
-    private record Deployment(IdentityScope scope, DeploymentEnvironment environment) {}
+    private record Deployment(IdentityScope scope, Environment environment) {}
 
     public static JsonObject load(Path directory, Map<String, String> inputs, KeyRetriever keyRetriever) throws Exception {
         var platform = EnclavePlatform.fromConfig(inputs.get(Const.Config.EnclavePlatformProp));
@@ -55,8 +54,8 @@ public final class PrivateOperatorConfig {
         if (environment == null || environment.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "environment");
         }
-        var deployment = Arrays.stream(DeploymentEnvironment.values())
-                .filter(e -> e.name().toLowerCase(Locale.ROOT).equals(environment)).findFirst()
+        var deployment = Arrays.stream(Environment.values())
+                .filter(e -> e.getName().equals(environment)).findFirst()
                 .orElseThrow(() -> new StartupException(platform, "E04: ConfigurationValueError", "environment"));
         try {
             var scope = IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", ""));
@@ -67,7 +66,7 @@ public final class PrivateOperatorConfig {
     }
 
     private static JsonObject readBakedConfig(Path directory, Deployment deployment) throws IOException {
-        String filename = (deployment.scope().name() + "-" + deployment.environment().name()).toLowerCase(Locale.ROOT);
+        String filename = deployment.scope().name().toLowerCase(Locale.ROOT) + "-" + deployment.environment().getName();
         return read(directory.resolve("default-config.json")).mergeIn(read(directory.resolve(filename + "-config.json")));
     }
 
@@ -84,12 +83,12 @@ public final class PrivateOperatorConfig {
         }
     }
 
-    private static String validateKey(String key, DeploymentEnvironment environment, EnclavePlatform platform) {
+    private static String validateKey(String key, Environment environment, EnclavePlatform platform) {
         if (key == null || key.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "operator_key");
         }
         var match = KEY.matcher(key);
-        boolean local = environment == DeploymentEnvironment.LOCAL;
+        boolean local = environment == Environment.Local;
         boolean valid;
         if (!match.matches()) {
             valid = !local; // legacy and T keys pass outside local
@@ -104,8 +103,8 @@ public final class PrivateOperatorConfig {
     }
 
     private static void applyLocalOverrides(JsonObject config, Map<String, String> inputs,
-                                            DeploymentEnvironment environment, EnclavePlatform platform) {
-        if (environment == DeploymentEnvironment.LOCAL) {
+                                            Environment environment, EnclavePlatform platform) {
+        if (environment == Environment.Local) {
             replaceOrigin(config, CORE_URLS, inputs, "CORE_BASE_URL", platform);
             replaceOrigin(config, OPTOUT_URLS, inputs, "OPTOUT_BASE_URL", platform);
         } else if (inputs.containsKey("CORE_BASE_URL") || inputs.containsKey("OPTOUT_BASE_URL")) {

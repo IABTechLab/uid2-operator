@@ -271,7 +271,7 @@ public class Main {
 
         java.security.Security.setProperty("networkaddress.cache.ttl" , "60");
 
-        if (isPrivateOperator(System.getenv())) {
+        if (isEnclaveImage(System.getenv())) {
             Vertx vertx = createVertx();
             try {
                 JsonObject config = PrivateOperatorConfig.load(Path.of("conf"), System.getenv(), c -> createOperatorKeyRetriever(c).retrieve());
@@ -318,7 +318,7 @@ public class Main {
         });
     }
 
-    static boolean isPrivateOperator(Map<String, String> env) {
+    static boolean isEnclaveImage(Map<String, String> env) {
         return !Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp));
     }
 

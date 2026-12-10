@@ -1,0 +1,19 @@
+{
+  "sites_metadata_path": "https://core-prod.uidapi.com/sites/refresh",
+  "clients_metadata_path": "https://core-prod.uidapi.com/clients/refresh",
+  "keysets_metadata_path": "https://core-prod.uidapi.com/key/keyset/refresh",
+  "keyset_keys_metadata_path": "https://core-prod.uidapi.com/key/keyset-keys/refresh",
+  "client_side_keypairs_metadata_path": "https://core-prod.uidapi.com/client_side_keypairs/refresh",
+  "salts_metadata_path": "https://core-prod.uidapi.com/salt/refresh",
+  "services_metadata_path": "https://core-prod.uidapi.com/services/refresh",
+  "service_links_metadata_path": "https://core-prod.uidapi.com/service_links/refresh",
+  "optout_metadata_path": "https://optout-prod.uidapi.com/optout/refresh",
+  "core_attest_url": "https://core-prod.uidapi.com/attest",
+  "cloud_encryption_keys_metadata_path": "https://core-prod.uidapi.com/cloud_encryption_keys/retrieve",
+  "runtime_config_metadata_path": "https://core-prod.uidapi.com/operator/config",
+  "optout_api_uri": "https://optout-prod.uidapi.com/optout/replicate",
+  "optout_s3_folder": "optout-v2/",
+  "identity_scope": "uid2",
+  "identity_token_expires_after_seconds": 259200,
+  "encrypted_files": true
+}

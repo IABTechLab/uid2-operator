@@ -1,5 +1,4 @@
 {
-  "service_verbose": true,
   "core_s3_bucket": null,
   "core_api_token": null,
   "storage_mock": false,

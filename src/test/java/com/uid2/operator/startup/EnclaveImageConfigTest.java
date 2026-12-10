@@ -22,7 +22,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class PrivateOperatorConfigTest {
+class EnclaveImageConfigTest {
     private static final Path CONF = Path.of("scripts/conf");
     private static final String LOCAL_KEY = "UID2-O-L-123-example";
 
@@ -32,7 +32,7 @@ class PrivateOperatorConfigTest {
     }
 
     private static JsonObject load(Map<String, String> env) throws Exception {
-        return PrivateOperatorConfig.load(CONF, env, config -> config.getString(Const.Config.CoreApiTokenProp));
+        return EnclaveImageConfig.load(CONF, env, config -> config.getString(Const.Config.CoreApiTokenProp));
     }
 
     @ParameterizedTest
@@ -72,8 +72,8 @@ class PrivateOperatorConfigTest {
         assertEquals("aws-nitro", config.getString("enclave_platform"));
         assertTrue(config.getBoolean("optout_inmem_cache"));
         String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
-        assertUrls(config, baked, PrivateOperatorConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
-        assertUrls(config, baked, PrivateOperatorConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
+        assertUrls(config, baked, EnclaveImageConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
+        assertUrls(config, baked, EnclaveImageConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
     }
 
     private static void setLocalOrigins(Map<String, String> env) {
@@ -92,7 +92,7 @@ class PrivateOperatorConfigTest {
     @Test
     void imageFilesDefineAllEndpointsAndLocalKeepsTheirPaths() throws Exception {
         var defaults = new JsonObject(Files.readString(CONF.resolve("default-config.json")));
-        var fields = Stream.concat(PrivateOperatorConfig.CORE_URLS.stream(), PrivateOperatorConfig.OPTOUT_URLS.stream()).toList();
+        var fields = Stream.concat(EnclaveImageConfig.CORE_URLS.stream(), EnclaveImageConfig.OPTOUT_URLS.stream()).toList();
         for (String scope : List.of("uid2", "euid")) {
             for (String environment : List.of("integ", "prod", "local")) {
                 var file = new JsonObject(Files.readString(CONF.resolve(scope + "-" + environment + "-config.json")));
@@ -172,7 +172,7 @@ class PrivateOperatorConfigTest {
         env.put("API_TOKEN_SECRET_NAME", "gcp-token");
         env.put("VAULT_NAME", "azure-vault");
         env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
-        var config = PrivateOperatorConfig.load(CONF, env, resolved -> {
+        var config = EnclaveImageConfig.load(CONF, env, resolved -> {
             if (platform.equals("gcp-oidc")) {
                 assertEquals("gcp-token", resolved.getString(Const.Config.GcpSecretVersionNameProp));
             } else {
@@ -192,7 +192,7 @@ class PrivateOperatorConfigTest {
             env.put(name, "ignored-value");
         }
         String previous = System.setProperty("core_attest_url", "ignored-property");
-        var logger = (Logger) LoggerFactory.getLogger(PrivateOperatorConfig.class);
+        var logger = (Logger) LoggerFactory.getLogger(EnclaveImageConfig.class);
         var logs = new MemoryAppender();
         logs.start();
         logger.addAppender(logs);

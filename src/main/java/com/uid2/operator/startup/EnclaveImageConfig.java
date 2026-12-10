@@ -21,8 +21,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-public final class PrivateOperatorConfig {
-    private static final Logger LOGGER = LoggerFactory.getLogger(PrivateOperatorConfig.class);
+public final class EnclaveImageConfig {
+    private static final Logger LOGGER = LoggerFactory.getLogger(EnclaveImageConfig.class);
     static final List<String> CORE_URLS = List.of("core_attest_url", "sites_metadata_path", "clients_metadata_path",
             "client_side_keypairs_metadata_path", "keysets_metadata_path", "keyset_keys_metadata_path",
             "salts_metadata_path", "services_metadata_path", "service_links_metadata_path",

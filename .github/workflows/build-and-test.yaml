@@ -5,5 +5,5 @@ jobs:
   build:
     uses: IABTechLab/uid2-shared-actions/.github/workflows/shared-build-and-test.yaml@v3
     with:
-      java_version: 21
+      java_version: 25
     secrets: inherit

@@ -10,6 +10,7 @@ import com.uid2.operator.monitoring.OperatorMetrics;
 import com.uid2.operator.monitoring.StatsCollectorVerticle;
 import com.uid2.operator.reader.RotatingCloudEncryptionKeyApiProvider;
 import com.uid2.operator.service.*;
+import com.uid2.operator.startup.EnclaveImageConfig;
 import com.uid2.operator.store.*;
 import com.uid2.operator.store.BootstrapConfigStore;
 import com.uid2.operator.vertx.Endpoints;
@@ -97,6 +98,10 @@ public class Main {
     private final int requestedServiceInstances;
 
     public Main(Vertx vertx, JsonObject config) throws Exception {
+        this(vertx, config, createOperatorKeyRetriever(config).retrieve());
+    }
+
+    private Main(Vertx vertx, JsonObject config, String operatorKey) throws Exception {
         this.vertx = vertx;
         this.config = config;
 
@@ -122,9 +127,6 @@ public class Main {
         this.uidInstanceIdProvider = new UidInstanceIdProvider(config);
 
         String coreAttestUrl = this.config.getString(Const.Config.CoreAttestUrlProp);
-
-        var operatorKeyRetriever = createOperatorKeyRetriever();
-        var operatorKey = operatorKeyRetriever.retrieve();
 
         DownloadCloudStorage fsStores;
         if (coreAttestUrl != null) {
@@ -269,6 +271,21 @@ public class Main {
 
         java.security.Security.setProperty("networkaddress.cache.ttl" , "60");
 
+        if (isEnclaveImage(System.getenv())) {
+            Vertx vertx = createVertx();
+            try {
+                JsonObject config = EnclaveImageConfig.load(Path.of("conf"), System.getenv(), c -> createOperatorKeyRetriever(c).retrieve());
+                EnclaveImageConfig.checkCore(config);
+                new Main(vertx, config, config.getString(Const.Config.CoreApiTokenProp)).run();
+            } catch (Exception e) {
+                LOGGER.error("Error: " + e.getMessage(), e);
+                ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
+                vertx.close();
+                System.exit(1);
+            }
+            return;
+        }
+
         final String vertxConfigPath = System.getProperty(Const.Config.VERTX_CONFIG_PATH_PROP);
         if (vertxConfigPath != null) {
             LOGGER.info("Running CUSTOM CONFIG mode, config: {}", vertxConfigPath);
@@ -299,6 +316,10 @@ public class Main {
                 System.exit(1);
             }
         });
+    }
+
+    static boolean isEnclaveImage(Map<String, String> env) {
+        return !Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp));
     }
 
     private ICloudStorage configureMockOptOutStore() {
@@ -620,23 +641,23 @@ public class Main {
         return new AttestationResponseHandler(vertx, attestationUrl, clientApiToken, operatorType, this.appVersion, attestationProvider, responseWatcher, CloudUtils.defaultProxy, this.uidInstanceIdProvider);
     }
 
-    private IOperatorKeyRetriever createOperatorKeyRetriever() throws Exception {
-        var enclavePlatform = this.config.getString("enclave_platform");
+    private static IOperatorKeyRetriever createOperatorKeyRetriever(JsonObject config) throws Exception {
+        var enclavePlatform = config.getString("enclave_platform");
         if (Strings.isNullOrEmpty(enclavePlatform)) {
             // default to load from config
-            return () -> this.config.getString(Const.Config.CoreApiTokenProp);
+            return () -> config.getString(Const.Config.CoreApiTokenProp);
         }
         switch (enclavePlatform) {
             case "aws-nitro": {
-                return () -> this.config.getString(Const.Config.CoreApiTokenProp);
+                return () -> config.getString(Const.Config.CoreApiTokenProp);
             }
             case "azure-cc": {
-                var vaultName = this.config.getString(Const.Config.AzureVaultNameProp);
-                var secretName = this.config.getString(Const.Config.AzureSecretNameProp);
+                var vaultName = config.getString(Const.Config.AzureVaultNameProp);
+                var secretName = config.getString(Const.Config.AzureSecretNameProp);
                 return OperatorKeyRetrieverFactory.getAzureOperatorKeyRetriever(vaultName, secretName);
             }
             case "gcp-oidc": {
-                var secretVersionName = this.config.getString(Const.Config.GcpSecretVersionNameProp);
+                var secretVersionName = config.getString(Const.Config.GcpSecretVersionNameProp);
                 return OperatorKeyRetrieverFactory.getGcpOperatorKeyRetriever(secretVersionName);
             }
             default: {

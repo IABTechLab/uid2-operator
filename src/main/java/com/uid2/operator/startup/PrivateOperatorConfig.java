@@ -90,9 +90,13 @@ public final class PrivateOperatorConfig {
         }
         var match = KEY.matcher(key);
         boolean local = environment == DeploymentEnvironment.LOCAL;
-        boolean valid = match.matches()
-                ? environment.name().charAt(0) == match.group(2).charAt(0) && (!local || "O".equals(match.group(1)))
-                : !local;
+        boolean valid;
+        if (!match.matches()) {
+            valid = !local; // legacy and T keys pass outside local
+        } else {
+            boolean letterMatches = environment.name().charAt(0) == match.group(2).charAt(0);
+            valid = letterMatches && (!local || "O".equals(match.group(1)));
+        }
         if (!valid) {
             throw new StartupException(platform, "E05: OperatorKeyValidationError", "operator_key");
         }

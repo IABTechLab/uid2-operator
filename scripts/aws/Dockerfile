@@ -1,5 +1,5 @@
-# sha from https://hub.docker.com/layers/library/eclipse-temurin/21.0.13.1_2-jre-resolute/images/sha256-8ff78a9f6806d1a2cc5f4e3278d33138683cf06819d8562faec9b6bade4a8880
-FROM eclipse-temurin@sha256:8ff78a9f6806d1a2cc5f4e3278d33138683cf06819d8562faec9b6bade4a8880
+# sha from https://hub.docker.com/layers/library/eclipse-temurin/25.0.5.1_2-jre-resolute/images/sha256-1e7c7628a7039379d9c207e91f9532e13cfae43482c2f5c82b6efc901a0d853f
+FROM eclipse-temurin@sha256:1e7c7628a7039379d9c207e91f9532e13cfae43482c2f5c82b6efc901a0d853f
 
 WORKDIR /app
 

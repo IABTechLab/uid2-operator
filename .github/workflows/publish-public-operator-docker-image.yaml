@@ -101,7 +101,7 @@ jobs:
       version_number_input: ${{ inputs.version_number_input }}
       force_release: ${{ inputs.force_release }} # Standalone dispatch: 'branch' default releases main builds. From publish-all-operators: 'no' (parent creates the combined Release).
       vulnerability_severity: ${{ inputs.vulnerability_severity }}
-      java_version: 21
+      java_version: 25
       merge_environment: ${{ github.ref_protected && 'ci-auto-merge' || '' }}
     secrets: inherit
 

@@ -1,5 +1,5 @@
-# sha from https://hub.docker.com/layers/library/eclipse-temurin/21.0.13.1_2-jre-alpine-3.23/images/sha256-ede6cb5d82663c549e1656c160d25c63c3607085ea5a78005af81a72e6f62d0e
-FROM eclipse-temurin@sha256:ede6cb5d82663c549e1656c160d25c63c3607085ea5a78005af81a72e6f62d0e
+# sha from https://hub.docker.com/layers/library/eclipse-temurin/25.0.5.1_2-jre-alpine-3.23/images/sha256-a9ad5ffc0593db3a5ae4042a31c0d0d7a27320540d7e4de809e845f6809b1399
+FROM eclipse-temurin@sha256:a9ad5ffc0593db3a5ae4042a31c0d0d7a27320540d7e4de809e845f6809b1399
 
 # Headless service: remove the unused font support (fontconfig brings libexpat, libpng and freetype)
 RUN apk del --no-cache fontconfig ttf-dejavu

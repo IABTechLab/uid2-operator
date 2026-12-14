@@ -46,8 +46,8 @@ public final class EnclaveImageConfig {
         var deployment = resolveDeployment(inputs, platform);
         var config = readBakedConfig(directory, deployment);
         applyPlatformInputs(config, inputs, platform);
-        String key = validateKey(keyRetriever.retrieve(config), deployment.environment(), platform);
         applyLocalOverrides(config, inputs, deployment.environment(), platform);
+        String key = validateKey(keyRetriever.retrieve(config), deployment.environment(), platform);
         return config.put(Const.Config.CoreApiTokenProp, key);
     }
 
@@ -128,22 +128,25 @@ public final class EnclaveImageConfig {
 
     private static void replaceOrigin(JsonObject config, List<String> fields, Map<String, String> inputs,
                                       String name, EnclavePlatform platform) {
-        URI origin;
-        try {
-            origin = new URI(inputs.getOrDefault(name, "")).parseServerAuthority();
-            if (!("http".equalsIgnoreCase(origin.getScheme()) || "https".equalsIgnoreCase(origin.getScheme()))
-                    || origin.getHost() == null || origin.getUserInfo() != null
-                    || !origin.getRawPath().isEmpty() || origin.getRawQuery() != null || origin.getRawFragment() != null) {
-                throw new StartupException(platform, "E04: ConfigurationValueError", name);
-            }
-        } catch (URISyntaxException e) {
-            throw new StartupException(platform, "E04: ConfigurationValueError", name);
-        }
+        URI origin = parseOrigin(inputs.getOrDefault(name, ""), name, platform);
         for (String field : fields) {
             String path = URI.create(config.getString(field)).getRawPath();
             config.put(field, origin.resolve(path).toString());
         }
         LOGGER.info("Using {} for {}", origin, name);
+    }
+
+    private static URI parseOrigin(String value, String name, EnclavePlatform platform) {
+        try {
+            URI origin = new URI(value).parseServerAuthority();
+            if (("http".equalsIgnoreCase(origin.getScheme()) || "https".equalsIgnoreCase(origin.getScheme()))
+                    && origin.getHost() != null && origin.getUserInfo() == null
+                    && origin.getRawPath().isEmpty() && origin.getRawQuery() == null && origin.getRawFragment() == null) {
+                return origin;
+            }
+        } catch (URISyntaxException ignored) {
+        }
+        throw new StartupException(platform, "E04: ConfigurationValueError", name);
     }
 
     public static void checkCore(JsonObject config) {

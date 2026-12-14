@@ -1,7 +1,5 @@
 package com.uid2.operator.startup;
 
-import com.uid2.operator.Const;
-
 enum EnclavePlatform {
     AWS_NITRO("aws-nitro", "operator-guide-aws-marketplace"),
     GCP_OIDC("gcp-oidc", "operator-private-gcp-confidential-space"),
@@ -19,6 +17,6 @@ enum EnclavePlatform {
         for (var platform : values()) {
             if (platform.configValue.equals(value)) return platform;
         }
-        throw new StartupException(AWS_NITRO, "E04: ConfigurationValueError", Const.Config.EnclavePlatformProp);
+        throw new IllegalStateException("Unsupported enclave_platform in image: " + value);
     }
 }

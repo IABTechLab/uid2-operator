@@ -279,10 +279,7 @@ public class Main {
                 CoreProbe.check(config);
                 new Main(vertx, config, config.getString(Const.Config.CoreApiTokenProp)).run();
             } catch (Exception e) {
-                LOGGER.error("Error: " + e.getMessage(), e);
-                ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
-                vertx.close();
-                System.exit(1);
+                exitOnStartupFailure(vertx, e);
             }
             return;
         }
@@ -311,16 +308,20 @@ public class Main {
                 Main app = new Main(vertx, ar.result());
                 app.run();
             } catch (Exception e) {
-                LOGGER.error("Error: " + e.getMessage(), e);
-                ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
-                vertx.close();
-                System.exit(1);
+                exitOnStartupFailure(vertx, e);
             }
         });
     }
 
     static boolean isEnclaveImage(Map<String, String> env) {
         return !Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp));
+    }
+
+    private static void exitOnStartupFailure(Vertx vertx, Exception e) {
+        LOGGER.error("Error: " + e.getMessage(), e);
+        ((LoggerContext)org.slf4j.LoggerFactory.getILoggerFactory()).stop(); // flush logs before shutdown
+        vertx.close();
+        System.exit(1);
     }
 
     private ICloudStorage configureMockOptOutStore() {

@@ -15,7 +15,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,13 +51,10 @@ public final class EnclaveImageConfig {
     }
 
     private static Deployment resolveDeployment(Map<String, String> inputs, EnclavePlatform platform) {
-        String environment = inputs.getOrDefault("DEPLOYMENT_ENVIRONMENT", inputs.get("environment"));
-        if (environment == null || environment.isBlank()) {
-            throw new StartupException(platform, "E03: ConfigurationMissingError", "environment");
+        var deployment = Environment.fromString(required(inputs, "DEPLOYMENT_ENVIRONMENT", platform));
+        if (deployment == null) {
+            throw new StartupException(platform, "E04: ConfigurationValueError", "DEPLOYMENT_ENVIRONMENT");
         }
-        var deployment = Arrays.stream(Environment.values())
-                .filter(e -> e.getName().equals(environment)).findFirst()
-                .orElseThrow(() -> new StartupException(platform, "E04: ConfigurationValueError", "environment"));
         try {
             var scope = IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", ""));
             return new Deployment(scope, deployment);

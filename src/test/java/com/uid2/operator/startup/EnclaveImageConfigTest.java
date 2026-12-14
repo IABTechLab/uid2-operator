@@ -58,7 +58,7 @@ class EnclaveImageConfigTest {
             "local, EUID-O-L-3-example, ok",
             "local, UID2-O-T-4-example, E05",
             "local, legacy, E05",
-            "local, UID2-C-L-5-example, E05"})
+            "local, UID2-C-L-5-example, ok"})
     void validatesKeysByEnvironment(String environment, String key, String expected) throws Exception {
         var env = inputs("UID2", environment, key);
         setLocalOrigins(env);

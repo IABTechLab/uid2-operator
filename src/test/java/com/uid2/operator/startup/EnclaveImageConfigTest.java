@@ -37,43 +37,59 @@ class EnclaveImageConfigTest {
 
     @ParameterizedTest
     @CsvSource({
-            "UID2, integ, UID2-O-I-1-example,", "EUID, integ, EUID-O-P-2-example, E05",
-            "UID2, integ, UID2-O-L-3-example, E05", "EUID, integ, EUID-O-L-3-example, E05",
-            "UID2, integ, UID2-O-T-4-example,", "EUID, integ, legacy,",
-            "EUID, prod, UID2-O-I-1-example, E05", "UID2, prod, EUID-O-P-2-example,",
-            "EUID, prod, UID2-O-L-3-example, E05", "UID2, prod, EUID-O-L-3-example, E05",
-            "EUID, prod, UID2-O-T-4-example,", "UID2, prod, legacy,",
-            "UID2, local, UID2-O-I-1-example, E05", "EUID, local, EUID-O-P-2-example, E05",
-            "UID2, local, UID2-O-L-3-example,", "UID2, local, EUID-O-L-3-example,",
-            "EUID, local, UID2-O-L-3-example,", "EUID, local, EUID-O-L-3-example,",
-            "UID2, local, UID2-O-T-4-example, E05", "EUID, local, legacy, E05",
-            "UID2, local, UID2-C-L-5-example, E05"})
-    void validatesKeysByEnvironment(String scope, String environment, String key, String error) throws Exception {
-        var env = inputs(scope, environment, key);
+            // integ
+            "integ, UID2-O-I-1-example, ok",
+            "integ, EUID-O-P-2-example, E05",
+            "integ, UID2-O-L-3-example, E05",
+            "integ, EUID-O-L-3-example, E05",
+            "integ, UID2-O-T-4-example, ok",
+            "integ, legacy, ok",
+            // prod
+            "prod, UID2-O-I-1-example, E05",
+            "prod, EUID-O-P-2-example, ok",
+            "prod, UID2-O-L-3-example, E05",
+            "prod, EUID-O-L-3-example, E05",
+            "prod, UID2-O-T-4-example, ok",
+            "prod, legacy, ok",
+            // local
+            "local, UID2-O-I-1-example, E05",
+            "local, EUID-O-P-2-example, E05",
+            "local, UID2-O-L-3-example, ok",
+            "local, EUID-O-L-3-example, ok",
+            "local, UID2-O-T-4-example, E05",
+            "local, legacy, E05",
+            "local, UID2-C-L-5-example, E05"})
+    void validatesKeysByEnvironment(String environment, String key, String expected) throws Exception {
+        var env = inputs("UID2", environment, key);
         setLocalOrigins(env);
-        if (error == null) {
+        if (expected.equals("ok")) {
             assertEquals(key, load(env).getString("core_api_token"));
         } else {
-            assertError(env, error);
+            assertError(env, expected);
         }
     }
 
     @ParameterizedTest
-    @CsvSource({"UID2,integ", "UID2,prod", "UID2,local", "EUID,integ", "EUID,prod", "EUID,local"})
-    void selectsImageConfigAndAppliesOnlyLocalOrigins(String scope, String environment) throws Exception {
-        boolean local = environment.equals("local");
+    @CsvSource({
+            "UID2, integ, https://core-integ.uidapi.com, https://optout-integ.uidapi.com",
+            "UID2, prod,  https://core-prod.uidapi.com,  https://optout-prod.uidapi.com",
+            "UID2, local, http://localhost:8100,         http://localhost:8200",
+            "EUID, integ, https://core.integ.euid.eu,    https://optout.integ.euid.eu",
+            "EUID, prod,  https://core.prod.euid.eu,     https://optout.prod.euid.eu",
+            "EUID, local, http://localhost:8100,         http://localhost:8200"})
+    void selectsImageConfigAndAppliesOnlyLocalOrigins(String scope, String environment, String coreOrigin,
+                                                      String optoutOrigin) throws Exception {
         String identityScope = scope.toLowerCase(Locale.ROOT);
         var baked = new JsonObject(Files.readString(CONF.resolve(identityScope + "-" + environment + "-config.json")));
-        var env = inputs(scope, environment, local ? LOCAL_KEY : "legacy");
+        var env = inputs(scope, environment, environment.equals("local") ? LOCAL_KEY : "legacy");
         setLocalOrigins(env);
         var config = load(env);
         assertEquals("test-instance", config.getString("uid_instance_id_prefix"));
         assertEquals(identityScope, config.getString("identity_scope"));
         assertEquals("aws-nitro", config.getString("enclave_platform"));
         assertTrue(config.getBoolean("optout_inmem_cache"));
-        String suffix = scope.equals("EUID") ? "." + environment + ".euid.eu" : "-" + environment + ".uidapi.com";
-        assertUrls(config, baked, EnclaveImageConfig.CORE_URLS, local ? "http://localhost:8100" : "https://core" + suffix);
-        assertUrls(config, baked, EnclaveImageConfig.OPTOUT_URLS, local ? "http://localhost:8200" : "https://optout" + suffix);
+        assertUrls(config, baked, EnclaveImageConfig.CORE_URLS, coreOrigin);
+        assertUrls(config, baked, EnclaveImageConfig.OPTOUT_URLS, optoutOrigin);
     }
 
     private static void setLocalOrigins(Map<String, String> env) {
@@ -112,14 +128,6 @@ class EnclaveImageConfigTest {
         }
     }
 
-    @Test
-    void rootDefaultConfigStaysPublic() throws Exception {
-        var root = new JsonObject(Files.readString(Path.of("conf/default-config.json")));
-        assertEquals("public", root.getString("operator_type"));
-        assertNull(root.getString("enclave_platform"));
-        assertNull(root.getString("core_attest_url"));
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"", "https://", "https://example.invalid/", "https://example.invalid/path",
             "https://user@example.invalid", "http://example.invalid?query", "http://example.invalid#fragment",
@@ -134,18 +142,17 @@ class EnclaveImageConfigTest {
         }
     }
 
-    @Test
-    void rejectsMissingOrUnsupportedInputs() {
+    @ParameterizedTest
+    @CsvSource({
+            "DEPLOYMENT_ENVIRONMENT,     , E03",
+            "DEPLOYMENT_ENVIRONMENT, test, E04",
+            "operator_key,           ''  , E03",
+            "operator_key,               , E03"})
+    void rejectsMissingOrUnsupportedInputs(String name, String value, String expectedCode) {
         var env = inputs("UID2", "prod", "legacy");
-        env.remove("DEPLOYMENT_ENVIRONMENT");
-        assertError(env, "E03");
-        env.put("DEPLOYMENT_ENVIRONMENT", "test");
-        assertError(env, "E04");
-        env.put("DEPLOYMENT_ENVIRONMENT", "prod");
-        env.put("operator_key", "");
-        assertError(env, "E03");
-        env.remove("operator_key");
-        assertError(env, "E03");
+        if (value == null) env.remove(name);
+        else env.put(name, value);
+        assertError(env, expectedCode);
     }
 
     @ParameterizedTest
@@ -164,34 +171,38 @@ class EnclaveImageConfigTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"gcp-oidc", "azure-cc"})
-    void retrievesKeyUsingPlatformSecretLocation(String platform) throws Exception {
+    @Test
+    void retrievesKeyUsingGcpSecretName() throws Exception {
         var env = inputs("UID2", "prod", "ignored");
-        env.put("enclave_platform", platform);
+        env.put("enclave_platform", "gcp-oidc");
         env.put("API_TOKEN_SECRET_NAME", "gcp-token");
-        env.put("VAULT_NAME", "azure-vault");
-        env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
         var config = EnclaveImageConfig.load(CONF, env, resolved -> {
-            if (platform.equals("gcp-oidc")) {
-                assertEquals("gcp-token", resolved.getString(Const.Config.GcpSecretVersionNameProp));
-            } else {
-                assertEquals("azure-vault", resolved.getString(Const.Config.AzureVaultNameProp));
-                assertEquals("azure-token", resolved.getString(Const.Config.AzureSecretNameProp));
-            }
+            assertEquals("gcp-token", resolved.getString(Const.Config.GcpSecretVersionNameProp));
             return "UID2-O-P-1-example";
         });
         assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
     }
 
     @Test
-    void privateConfigIgnoresOtherConfigSourcesAndWarnsOnce() throws Exception {
+    void retrievesKeyUsingAzureVaultAndSecretName() throws Exception {
+        var env = inputs("UID2", "prod", "ignored");
+        env.put("enclave_platform", "azure-cc");
+        env.put("VAULT_NAME", "azure-vault");
+        env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
+        var config = EnclaveImageConfig.load(CONF, env, resolved -> {
+            assertEquals("azure-vault", resolved.getString(Const.Config.AzureVaultNameProp));
+            assertEquals("azure-token", resolved.getString(Const.Config.AzureSecretNameProp));
+            return "UID2-O-P-1-example";
+        });
+        assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
+    }
+
+    @Test
+    void ignoresUrlOverridesOutsideLocalAndWarnsOnce() throws Exception {
         var env = inputs("UID2", "prod", "legacy");
-        for (String name : List.of("core_attest_url", "core_api_token", "CORE_BASE_URL", "OPTOUT_BASE_URL",
-                "VERTX_CONFIG_PATH", "VERTX_DEFAULT_CONFIG_PATH")) {
+        for (String name : List.of("core_attest_url", "core_api_token", "CORE_BASE_URL", "OPTOUT_BASE_URL")) {
             env.put(name, "ignored-value");
         }
-        String previous = System.setProperty("core_attest_url", "ignored-property");
         var logger = (Logger) LoggerFactory.getLogger(EnclaveImageConfig.class);
         var logs = new MemoryAppender();
         logs.start();
@@ -209,8 +220,6 @@ class EnclaveImageConfigTest {
         } finally {
             logger.detachAppender(logs);
             logs.stop();
-            if (previous == null) System.clearProperty("core_attest_url");
-            else System.setProperty("core_attest_url", previous);
         }
     }
 

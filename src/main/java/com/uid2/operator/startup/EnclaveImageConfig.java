@@ -23,11 +23,13 @@ import java.util.regex.Pattern;
 
 public final class EnclaveImageConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger(EnclaveImageConfig.class);
-    static final List<String> CORE_URLS = List.of("core_attest_url", "sites_metadata_path", "clients_metadata_path",
-            "client_side_keypairs_metadata_path", "keysets_metadata_path", "keyset_keys_metadata_path",
-            "salts_metadata_path", "services_metadata_path", "service_links_metadata_path",
-            "cloud_encryption_keys_metadata_path", "runtime_config_metadata_path");
-    static final List<String> OPTOUT_URLS = List.of("optout_metadata_path", "optout_api_uri");
+    static final List<String> CORE_URLS = List.of(Const.Config.CoreAttestUrlProp, Const.Config.SitesMetadataPathProp,
+            Const.Config.ClientsMetadataPathProp, Const.Config.ClientSideKeypairsMetadataPathProp,
+            Const.Config.KeysetsMetadataPathProp, Const.Config.KeysetKeysMetadataPathProp,
+            Const.Config.SaltsMetadataPathProp, Const.Config.ServiceMetadataPathProp,
+            Const.Config.ServiceLinkMetadataPathProp, Const.Config.CloudEncryptionKeysMetadataPathProp,
+            Const.Config.RuntimeConfigMetadataPathProp);
+    static final List<String> OPTOUT_URLS = List.of(Const.Config.OptOutMetadataPathProp, Const.Config.OptOutApiUriProp);
     private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-(.)-([IPL])-\\d+-.*");
 
     private static final int CORE_TIMEOUT_MS = 5000;
@@ -72,8 +74,8 @@ public final class EnclaveImageConfig {
 
     private static void applyPlatformInputs(JsonObject config, Map<String, String> inputs, EnclavePlatform platform) {
         config.put(Const.Config.EnclavePlatformProp, platform.configValue);
-        if (inputs.containsKey("uid_instance_id_prefix")) {
-            config.put("uid_instance_id_prefix", inputs.get("uid_instance_id_prefix"));
+        if (inputs.containsKey(Const.Config.UidInstanceIdPrefixProp)) {
+            config.put(Const.Config.UidInstanceIdPrefixProp, inputs.get(Const.Config.UidInstanceIdPrefixProp));
         }
         switch (platform) {
             case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, inputs.get("operator_key"));

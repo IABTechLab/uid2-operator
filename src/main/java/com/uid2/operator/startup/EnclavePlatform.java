@@ -1,9 +1,11 @@
 package com.uid2.operator.startup;
 
+import com.uid2.operator.Const;
+
 enum EnclavePlatform {
-    AWS_NITRO("aws-nitro", "operator-guide-aws-marketplace"),
-    GCP_OIDC("gcp-oidc", "operator-private-gcp-confidential-space"),
-    AZURE_CC("azure-cc", "operator-guide-azure-enclave");
+    AWS_NITRO(Const.Config.EnclavePlatformAwsNitro, "operator-guide-aws-marketplace"),
+    GCP_OIDC(Const.Config.EnclavePlatformGcpOidc, "operator-private-gcp-confidential-space"),
+    AZURE_CC(Const.Config.EnclavePlatformAzureCc, "operator-guide-azure-enclave");
 
     final String configValue;
     final String guideUrl;

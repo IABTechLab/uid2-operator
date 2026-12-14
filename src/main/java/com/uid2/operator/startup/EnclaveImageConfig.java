@@ -19,6 +19,9 @@ import java.util.regex.Pattern;
 
 public final class EnclaveImageConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger(EnclaveImageConfig.class);
+    private static final String CORE_BASE_URL = "CORE_BASE_URL";
+    private static final String OPTOUT_BASE_URL = "OPTOUT_BASE_URL";
+    private static final String IDENTITY_SCOPE = "IDENTITY_SCOPE";
     static final List<String> CORE_URLS = List.of(Const.Config.CoreAttestUrlProp, Const.Config.SitesMetadataPathProp,
             Const.Config.ClientsMetadataPathProp, Const.Config.ClientSideKeypairsMetadataPathProp,
             Const.Config.KeysetsMetadataPathProp, Const.Config.KeysetKeysMetadataPathProp,
@@ -47,10 +50,10 @@ public final class EnclaveImageConfig {
         this.environment = parseEnvironment();
         this.scope = parseScope();
         boolean local = environment == Environment.Local;
-        this.coreOrigin = local ? parseOrigin("CORE_BASE_URL") : null;
-        this.optoutOrigin = local ? parseOrigin("OPTOUT_BASE_URL") : null;
-        if (!local && (inputs.containsKey("CORE_BASE_URL") || inputs.containsKey("OPTOUT_BASE_URL"))) {
-            LOGGER.warn("CORE_BASE_URL and OPTOUT_BASE_URL overrides are ignored outside local");
+        this.coreOrigin = local ? parseOrigin(CORE_BASE_URL) : null;
+        this.optoutOrigin = local ? parseOrigin(OPTOUT_BASE_URL) : null;
+        if (!local && (inputs.containsKey(CORE_BASE_URL) || inputs.containsKey(OPTOUT_BASE_URL))) {
+            LOGGER.warn(CORE_BASE_URL + " and " + OPTOUT_BASE_URL + " overrides are ignored outside local");
         }
     }
 
@@ -63,8 +66,8 @@ public final class EnclaveImageConfig {
         var config = readBakedConfig(directory);
         applyPlatformInputs(config);
         if (coreOrigin != null) {
-            replaceOrigin(config, CORE_URLS, coreOrigin, "CORE_BASE_URL");
-            replaceOrigin(config, OPTOUT_URLS, optoutOrigin, "OPTOUT_BASE_URL");
+            replaceOrigin(config, CORE_URLS, coreOrigin, CORE_BASE_URL);
+            replaceOrigin(config, OPTOUT_URLS, optoutOrigin, OPTOUT_BASE_URL);
         }
         String key = keyRetriever.retrieve(config);
         validateKey(key);
@@ -81,9 +84,9 @@ public final class EnclaveImageConfig {
 
     private IdentityScope parseScope() {
         try {
-            return IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", ""));
+            return IdentityScope.valueOf(inputs.getOrDefault(IDENTITY_SCOPE, ""));
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Unsupported IDENTITY_SCOPE in image: " + inputs.get("IDENTITY_SCOPE"));
+            throw new IllegalStateException("Unsupported " + IDENTITY_SCOPE + " in image: " + inputs.get(IDENTITY_SCOPE));
         }
     }
 

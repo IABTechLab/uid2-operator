@@ -623,15 +623,15 @@ public class Main {
                 LOGGER.info("creating uid core client with trusted attestation protocol");
                 attestationProvider = new NoAttestationProvider();
                 break;
-            case "aws-nitro":
+            case Const.Config.EnclavePlatformAwsNitro:
                 LOGGER.info("creating uid core client with aws attestation protocol");
                 attestationProvider = AttestationFactory.getNitroAttestation();
                 break;
-            case "gcp-oidc":
+            case Const.Config.EnclavePlatformGcpOidc:
                 LOGGER.info("creating uid core client with gcp oidc attestation protocol");
                 attestationProvider = AttestationFactory.getGcpOidcAttestation();
                 break;
-            case "azure-cc":
+            case Const.Config.EnclavePlatformAzureCc:
                 LOGGER.info("creating uid core client with azure cc attestation protocol");
                 String maaServerBaseUrl = this.config.getString(Const.Config.MaaServerBaseUrlProp, "https://sharedeus.eus.attest.azure.net");
                 attestationProvider = AttestationFactory.getAzureCCAttestation(maaServerBaseUrl);
@@ -644,21 +644,21 @@ public class Main {
     }
 
     private static IOperatorKeyRetriever createOperatorKeyRetriever(JsonObject config) throws Exception {
-        var enclavePlatform = config.getString("enclave_platform");
+        var enclavePlatform = config.getString(Const.Config.EnclavePlatformProp);
         if (Strings.isNullOrEmpty(enclavePlatform)) {
             // default to load from config
             return () -> config.getString(Const.Config.CoreApiTokenProp);
         }
         switch (enclavePlatform) {
-            case "aws-nitro": {
+            case Const.Config.EnclavePlatformAwsNitro: {
                 return () -> config.getString(Const.Config.CoreApiTokenProp);
             }
-            case "azure-cc": {
+            case Const.Config.EnclavePlatformAzureCc: {
                 var vaultName = config.getString(Const.Config.AzureVaultNameProp);
                 var secretName = config.getString(Const.Config.AzureSecretNameProp);
                 return OperatorKeyRetrieverFactory.getAzureOperatorKeyRetriever(vaultName, secretName);
             }
-            case "gcp-oidc": {
+            case Const.Config.EnclavePlatformGcpOidc: {
                 var secretVersionName = config.getString(Const.Config.GcpSecretVersionNameProp);
                 return OperatorKeyRetrieverFactory.getGcpOperatorKeyRetriever(secretVersionName);
             }

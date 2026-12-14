@@ -2,15 +2,12 @@ package com.uid2.operator.startup;
 
 import com.uid2.operator.Const;
 import com.uid2.operator.model.IdentityScope;
-import com.uid2.shared.cloud.CloudUtils;
 import com.uid2.shared.secure.Environment;
 import io.vertx.core.json.JsonObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.net.Proxy;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -30,8 +27,6 @@ public final class EnclaveImageConfig {
             Const.Config.RuntimeConfigMetadataPathProp);
     static final List<String> OPTOUT_URLS = List.of(Const.Config.OptOutMetadataPathProp, Const.Config.OptOutApiUriProp);
     private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-(.)-([IPL])-\\d+-.*");
-
-    private static final int CORE_TIMEOUT_MS = 5000;
 
     @FunctionalInterface
     public interface KeyRetriever {
@@ -143,28 +138,5 @@ public final class EnclaveImageConfig {
         } catch (URISyntaxException ignored) {
         }
         throw new StartupException(platform, "E04: ConfigurationValueError", name);
-    }
-
-    public static void checkCore(JsonObject config) {
-        URI origin = URI.create(config.getString(Const.Config.CoreAttestUrlProp)).resolve("/");
-        var platform = EnclavePlatform.fromConfig(config.getString(Const.Config.EnclavePlatformProp));
-        try {
-            probeCore(origin);
-        } catch (IOException e) {
-            throw new StartupException(platform, "E06: UID2ServicesUnreachableError", origin.toString(), e);
-        }
-    }
-
-    private static void probeCore(URI origin) throws IOException {
-        Proxy proxy = CloudUtils.defaultProxy;
-        var connection = (HttpURLConnection) origin.toURL().openConnection(proxy == null ? Proxy.NO_PROXY : proxy);
-        try {
-            connection.setConnectTimeout(CORE_TIMEOUT_MS);
-            connection.setReadTimeout(CORE_TIMEOUT_MS);
-            connection.setInstanceFollowRedirects(false);
-            if (connection.getResponseCode() < 0) throw new IOException("Invalid HTTP response");
-        } finally {
-            connection.disconnect();
-        }
     }
 }

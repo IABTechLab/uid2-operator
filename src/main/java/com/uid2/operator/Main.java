@@ -10,6 +10,7 @@ import com.uid2.operator.monitoring.OperatorMetrics;
 import com.uid2.operator.monitoring.StatsCollectorVerticle;
 import com.uid2.operator.reader.RotatingCloudEncryptionKeyApiProvider;
 import com.uid2.operator.service.*;
+import com.uid2.operator.startup.CoreProbe;
 import com.uid2.operator.startup.EnclaveImageConfig;
 import com.uid2.operator.store.*;
 import com.uid2.operator.store.BootstrapConfigStore;
@@ -275,7 +276,7 @@ public class Main {
             Vertx vertx = createVertx();
             try {
                 JsonObject config = EnclaveImageConfig.load(Path.of("conf"), System.getenv(), c -> createOperatorKeyRetriever(c).retrieve());
-                EnclaveImageConfig.checkCore(config);
+                CoreProbe.check(config);
                 new Main(vertx, config, config.getString(Const.Config.CoreApiTokenProp)).run();
             } catch (Exception e) {
                 LOGGER.error("Error: " + e.getMessage(), e);

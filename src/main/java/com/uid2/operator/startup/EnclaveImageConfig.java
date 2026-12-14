@@ -78,7 +78,7 @@ public final class EnclaveImageConfig {
             config.put(Const.Config.UidInstanceIdPrefixProp, inputs.get(Const.Config.UidInstanceIdPrefixProp));
         }
         switch (platform) {
-            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, inputs.get("operator_key"));
+            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, required(inputs, "operator_key", platform));
             case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required(inputs, "API_TOKEN_SECRET_NAME", platform));
             case AZURE_CC -> config.put(Const.Config.AzureVaultNameProp, required(inputs, "VAULT_NAME", platform))
                     .put(Const.Config.AzureSecretNameProp, required(inputs, "OPERATOR_KEY_SECRET_NAME", platform));

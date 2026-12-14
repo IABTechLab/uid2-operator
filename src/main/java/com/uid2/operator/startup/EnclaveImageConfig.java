@@ -26,7 +26,7 @@ public final class EnclaveImageConfig {
             Const.Config.ServiceLinkMetadataPathProp, Const.Config.CloudEncryptionKeysMetadataPathProp,
             Const.Config.RuntimeConfigMetadataPathProp);
     static final List<String> OPTOUT_URLS = List.of(Const.Config.OptOutMetadataPathProp, Const.Config.OptOutApiUriProp);
-    private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-(.)-([IPL])-\\d+-.*");
+    private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-.-(?<env>[IPL])-\\d+-.*");
 
     @FunctionalInterface
     public interface KeyRetriever {
@@ -81,14 +81,12 @@ public final class EnclaveImageConfig {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "operator_key");
         }
         var match = KEY.matcher(key);
-        boolean local = environment == Environment.Local;
-        boolean valid;
-        if (!match.matches()) {
-            valid = !local; // legacy and T keys pass outside local
-        } else {
-            boolean letterMatches = environment.name().charAt(0) == match.group(2).charAt(0);
-            valid = letterMatches && (!local || "O".equals(match.group(1)));
-        }
+        boolean newKeyFormat = match.matches(); // false for legacy and T keys, which have no environment letter
+        boolean valid = switch (environment) {
+            case Local -> newKeyFormat && match.group("env").equals("L");
+            case Integration -> !newKeyFormat || match.group("env").equals("I");
+            case Production -> !newKeyFormat || match.group("env").equals("P");
+        };
         if (!valid) {
             throw new StartupException(platform, "E05: OperatorKeyValidationError", "operator_key");
         }

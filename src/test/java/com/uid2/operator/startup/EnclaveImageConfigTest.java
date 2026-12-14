@@ -28,7 +28,7 @@ class EnclaveImageConfigTest {
 
     private static Map<String, String> inputs(String scope, String environment, String key) {
         return new HashMap<>(Map.of("enclave_platform", "aws-nitro", "IDENTITY_SCOPE", scope,
-                "environment", environment, "operator_key", key, "uid_instance_id_prefix", "test-instance"));
+                "DEPLOYMENT_ENVIRONMENT", environment, "operator_key", key, "uid_instance_id_prefix", "test-instance"));
     }
 
     private static JsonObject load(Map<String, String> env) throws Exception {
@@ -137,7 +137,7 @@ class EnclaveImageConfigTest {
     @Test
     void rejectsMissingOrUnsupportedInputs() {
         var env = inputs("UID2", "prod", "legacy");
-        env.remove("environment");
+        env.remove("DEPLOYMENT_ENVIRONMENT");
         assertError(env, "E03");
         env.put("DEPLOYMENT_ENVIRONMENT", "test");
         assertError(env, "E04");

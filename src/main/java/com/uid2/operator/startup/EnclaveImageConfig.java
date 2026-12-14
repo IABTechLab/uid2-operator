@@ -83,7 +83,7 @@ public final class EnclaveImageConfig {
         try {
             return IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", ""));
         } catch (IllegalArgumentException e) {
-            throw new StartupException(platform, "E04: ConfigurationValueError", "IDENTITY_SCOPE");
+            throw new IllegalStateException("Unsupported IDENTITY_SCOPE in image: " + inputs.get("IDENTITY_SCOPE"));
         }
     }
 

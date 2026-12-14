@@ -33,50 +33,92 @@ public final class EnclaveImageConfig {
         String retrieve(JsonObject config) throws Exception;
     }
 
-    private record Deployment(IdentityScope scope, Environment environment) {}
+    private final Map<String, String> inputs;
+    private final EnclavePlatform platform;
+    private final Environment environment;
+    private final IdentityScope scope;
+    private final URI coreOrigin;   // only set in local
+    private final URI optoutOrigin; // only set in local
+
+    // Checks every input. No file or network access happens here.
+    private EnclaveImageConfig(Map<String, String> inputs) {
+        this.inputs = inputs;
+        this.platform = EnclavePlatform.fromConfig(inputs.get(Const.Config.EnclavePlatformProp));
+        this.environment = parseEnvironment();
+        this.scope = parseScope();
+        boolean local = environment == Environment.Local;
+        this.coreOrigin = local ? parseOrigin("CORE_BASE_URL") : null;
+        this.optoutOrigin = local ? parseOrigin("OPTOUT_BASE_URL") : null;
+        if (!local && (inputs.containsKey("CORE_BASE_URL") || inputs.containsKey("OPTOUT_BASE_URL"))) {
+            LOGGER.warn("CORE_BASE_URL and OPTOUT_BASE_URL overrides are ignored outside local");
+        }
+    }
 
     public static JsonObject load(Path directory, Map<String, String> inputs, KeyRetriever keyRetriever) throws Exception {
-        var platform = EnclavePlatform.fromConfig(inputs.get(Const.Config.EnclavePlatformProp));
-        var deployment = resolveDeployment(inputs, platform);
-        var config = readBakedConfig(directory, deployment);
-        applyPlatformInputs(config, inputs, platform);
-        applyLocalOverrides(config, inputs, deployment.environment(), platform);
-        String key = validateKey(keyRetriever.retrieve(config), deployment.environment(), platform);
+        return new EnclaveImageConfig(inputs).build(directory, keyRetriever);
+    }
+
+    // Reads the image's config files, then fetches and checks the operator key.
+    private JsonObject build(Path directory, KeyRetriever keyRetriever) throws Exception {
+        var config = readBakedConfig(directory);
+        applyPlatformInputs(config);
+        if (coreOrigin != null) {
+            replaceOrigin(config, CORE_URLS, coreOrigin, "CORE_BASE_URL");
+            replaceOrigin(config, OPTOUT_URLS, optoutOrigin, "OPTOUT_BASE_URL");
+        }
+        String key = keyRetriever.retrieve(config);
+        validateKey(key);
         return config.put(Const.Config.CoreApiTokenProp, key);
     }
 
-    private static Deployment resolveDeployment(Map<String, String> inputs, EnclavePlatform platform) {
-        var deployment = Environment.fromString(required(inputs, "DEPLOYMENT_ENVIRONMENT", platform));
-        if (deployment == null) {
+    private Environment parseEnvironment() {
+        var environment = Environment.fromString(required("DEPLOYMENT_ENVIRONMENT"));
+        if (environment == null) {
             throw new StartupException(platform, "E04: ConfigurationValueError", "DEPLOYMENT_ENVIRONMENT");
         }
+        return environment;
+    }
+
+    private IdentityScope parseScope() {
         try {
-            var scope = IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", ""));
-            return new Deployment(scope, deployment);
+            return IdentityScope.valueOf(inputs.getOrDefault("IDENTITY_SCOPE", ""));
         } catch (IllegalArgumentException e) {
             throw new StartupException(platform, "E04: ConfigurationValueError", "IDENTITY_SCOPE");
         }
     }
 
-    private static JsonObject readBakedConfig(Path directory, Deployment deployment) throws IOException {
-        String filename = deployment.scope().name().toLowerCase(Locale.ROOT) + "-" + deployment.environment().getName();
+    private URI parseOrigin(String name) {
+        try {
+            URI origin = new URI(inputs.getOrDefault(name, "")).parseServerAuthority();
+            if (("http".equalsIgnoreCase(origin.getScheme()) || "https".equalsIgnoreCase(origin.getScheme()))
+                    && origin.getHost() != null && origin.getUserInfo() == null
+                    && origin.getRawPath().isEmpty() && origin.getRawQuery() == null && origin.getRawFragment() == null) {
+                return origin;
+            }
+        } catch (URISyntaxException ignored) {
+        }
+        throw new StartupException(platform, "E04: ConfigurationValueError", name);
+    }
+
+    private JsonObject readBakedConfig(Path directory) throws IOException {
+        String filename = scope.name().toLowerCase(Locale.ROOT) + "-" + environment.getName();
         return read(directory.resolve("default-config.json")).mergeIn(read(directory.resolve(filename + "-config.json")));
     }
 
-    private static void applyPlatformInputs(JsonObject config, Map<String, String> inputs, EnclavePlatform platform) {
+    private void applyPlatformInputs(JsonObject config) {
         config.put(Const.Config.EnclavePlatformProp, platform.configValue);
         if (inputs.containsKey(Const.Config.UidInstanceIdPrefixProp)) {
             config.put(Const.Config.UidInstanceIdPrefixProp, inputs.get(Const.Config.UidInstanceIdPrefixProp));
         }
         switch (platform) {
-            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, required(inputs, "operator_key", platform));
-            case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required(inputs, "API_TOKEN_SECRET_NAME", platform));
-            case AZURE_CC -> config.put(Const.Config.AzureVaultNameProp, required(inputs, "VAULT_NAME", platform))
-                    .put(Const.Config.AzureSecretNameProp, required(inputs, "OPERATOR_KEY_SECRET_NAME", platform));
+            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, required("operator_key"));
+            case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required("API_TOKEN_SECRET_NAME"));
+            case AZURE_CC -> config.put(Const.Config.AzureVaultNameProp, required("VAULT_NAME"))
+                    .put(Const.Config.AzureSecretNameProp, required("OPERATOR_KEY_SECRET_NAME"));
         }
     }
 
-    private static String validateKey(String key, Environment environment, EnclavePlatform platform) {
+    private void validateKey(String key) {
         if (key == null || key.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", "operator_key");
         }
@@ -90,20 +132,9 @@ public final class EnclaveImageConfig {
         if (!valid) {
             throw new StartupException(platform, "E05: OperatorKeyValidationError", "operator_key");
         }
-        return key;
     }
 
-    private static void applyLocalOverrides(JsonObject config, Map<String, String> inputs,
-                                            Environment environment, EnclavePlatform platform) {
-        if (environment == Environment.Local) {
-            replaceOrigin(config, CORE_URLS, inputs, "CORE_BASE_URL", platform);
-            replaceOrigin(config, OPTOUT_URLS, inputs, "OPTOUT_BASE_URL", platform);
-        } else if (inputs.containsKey("CORE_BASE_URL") || inputs.containsKey("OPTOUT_BASE_URL")) {
-            LOGGER.warn("CORE_BASE_URL and OPTOUT_BASE_URL overrides are ignored outside local");
-        }
-    }
-
-    private static String required(Map<String, String> inputs, String name, EnclavePlatform platform) {
+    private String required(String name) {
         String value = inputs.get(name);
         if (value == null || value.isBlank()) {
             throw new StartupException(platform, "E03: ConfigurationMissingError", name);
@@ -111,13 +142,7 @@ public final class EnclaveImageConfig {
         return value;
     }
 
-    private static JsonObject read(Path path) throws IOException {
-        return new JsonObject(Files.readString(path));
-    }
-
-    private static void replaceOrigin(JsonObject config, List<String> fields, Map<String, String> inputs,
-                                      String name, EnclavePlatform platform) {
-        URI origin = parseOrigin(inputs.getOrDefault(name, ""), name, platform);
+    private static void replaceOrigin(JsonObject config, List<String> fields, URI origin, String name) {
         for (String field : fields) {
             String path = URI.create(config.getString(field)).getRawPath();
             config.put(field, origin.resolve(path).toString());
@@ -125,16 +150,7 @@ public final class EnclaveImageConfig {
         LOGGER.info("Using {} for {}", origin, name);
     }
 
-    private static URI parseOrigin(String value, String name, EnclavePlatform platform) {
-        try {
-            URI origin = new URI(value).parseServerAuthority();
-            if (("http".equalsIgnoreCase(origin.getScheme()) || "https".equalsIgnoreCase(origin.getScheme()))
-                    && origin.getHost() != null && origin.getUserInfo() == null
-                    && origin.getRawPath().isEmpty() && origin.getRawQuery() == null && origin.getRawFragment() == null) {
-                return origin;
-            }
-        } catch (URISyntaxException ignored) {
-        }
-        throw new StartupException(platform, "E04: ConfigurationValueError", name);
+    private static JsonObject read(Path path) throws IOException {
+        return new JsonObject(Files.readString(path));
     }
 }

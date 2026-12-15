@@ -11,8 +11,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CoreReachabilityTest {
     private static JsonObject config(int port) {
+        return config("127.0.0.1", port);
+    }
+
+    private static JsonObject config(String host, int port) {
         return new JsonObject().put("enclave_platform", "aws-nitro")
-                .put("core_attest_url", "http://127.0.0.1:" + port + "/attest");
+                .put("core_attest_url", "http://" + host + ":" + port + "/attest");
     }
 
     @Test
@@ -31,12 +35,13 @@ class CoreReachabilityTest {
     }
 
     @Test
-    void unreachableCoreFailsWithE06() throws Exception {
+    void unreachableCoreFailsWithE06NamingTheResolvedAddress() throws Exception {
         int port;
         try (var socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        var error = assertThrows(StartupException.class, () -> CoreProbe.check(config(port)));
+        var error = assertThrows(StartupException.class, () -> CoreProbe.check(config("localhost", port)));
         assertTrue(error.getMessage().startsWith("E06: UID2ServicesUnreachableError"));
+        assertTrue(error.getMessage().contains("127.0.0.1"), error.getMessage());
     }
 }

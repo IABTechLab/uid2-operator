@@ -29,7 +29,7 @@ public final class CoreProbe {
         try {
             probeCore(origin, proxy);
         } catch (IOException e) {
-            throw new StartupException(platform, "E06: UID2ServicesUnreachableError", describe(origin, proxy), e);
+            throw new StartupException(platform, StartupError.UID2_SERVICES_UNREACHABLE, describe(origin, proxy), e);
         }
         LOGGER.info("Validated connectivity to {}", origin);
     }

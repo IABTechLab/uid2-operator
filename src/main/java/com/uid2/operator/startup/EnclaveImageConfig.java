@@ -77,7 +77,7 @@ public final class EnclaveImageConfig {
     private Environment parseEnvironment() {
         var environment = Environment.fromString(required("DEPLOYMENT_ENVIRONMENT"));
         if (environment == null) {
-            throw new StartupException(platform, "E04: ConfigurationValueError", "DEPLOYMENT_ENVIRONMENT");
+            throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, "DEPLOYMENT_ENVIRONMENT");
         }
         return environment;
     }
@@ -100,7 +100,7 @@ public final class EnclaveImageConfig {
             }
         } catch (URISyntaxException ignored) {
         }
-        throw new StartupException(platform, "E04: ConfigurationValueError", name);
+        throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, name);
     }
 
     private JsonObject readBakedConfig(Path directory) throws IOException {
@@ -123,7 +123,7 @@ public final class EnclaveImageConfig {
 
     private void validateKey(String key) {
         if (key == null || key.isBlank()) {
-            throw new StartupException(platform, "E03: ConfigurationMissingError", "operator_key");
+            throw new StartupException(platform, StartupError.CONFIGURATION_MISSING, "operator_key");
         }
         var match = KEY.matcher(key);
         boolean newKeyFormat = match.matches(); // false for legacy and T keys, which have no environment letter
@@ -133,14 +133,14 @@ public final class EnclaveImageConfig {
             case Production -> !newKeyFormat || match.group("env").equals("P");
         };
         if (!valid) {
-            throw new StartupException(platform, "E05: OperatorKeyValidationError", "operator_key");
+            throw new StartupException(platform, StartupError.OPERATOR_KEY_VALIDATION, "operator_key");
         }
     }
 
     private String required(String name) {
         String value = inputs.get(name);
         if (value == null || value.isBlank()) {
-            throw new StartupException(platform, "E03: ConfigurationMissingError", name);
+            throw new StartupException(platform, StartupError.CONFIGURATION_MISSING, name);
         }
         return value;
     }

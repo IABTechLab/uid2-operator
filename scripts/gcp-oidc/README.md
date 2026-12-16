@@ -39,6 +39,7 @@ You can use the following command to build a non-certified UID2 operator contain
 
 mvn -B package -P gcp 
 cp -r target scripts/gcp-oidc/
+cp scripts/conf/*.json scripts/gcp-oidc/conf/
 docker build ./scripts/gcp-oidc/. -t uid2-operator:v1.0.0-SNAPSHOT
 ```
 

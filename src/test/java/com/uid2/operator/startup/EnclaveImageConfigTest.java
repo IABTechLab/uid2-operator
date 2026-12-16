@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EnclaveImageConfigTest {
+    private static final InstanceIdPrefix PREFIX = new InstanceIdPrefix(field -> "12345", Clock.systemUTC());
     private static final Path CONF = Path.of("scripts/conf");
     private static final String LOCAL_KEY = "UID2-O-L-123-example";
 
@@ -179,7 +181,7 @@ class EnclaveImageConfigTest {
         var config = EnclaveImageConfig.load(CONF, env, resolved -> {
             assertEquals("gcp-token", resolved.getString(Const.Config.GcpSecretVersionNameProp));
             return "UID2-O-P-1-example";
-        });
+        }, PREFIX);
         assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
     }
 
@@ -193,7 +195,7 @@ class EnclaveImageConfigTest {
             assertEquals("azure-vault", resolved.getString(Const.Config.AzureVaultNameProp));
             assertEquals("azure-token", resolved.getString(Const.Config.AzureSecretNameProp));
             return "UID2-O-P-1-example";
-        });
+        }, PREFIX);
         assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
     }
 

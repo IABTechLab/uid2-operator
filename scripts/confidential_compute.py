@@ -52,7 +52,7 @@ class ConfidentialCompute(ABC):
         if missing_keys:
             raise ConfigurationMissingError(self.__class__.__name__, missing_keys)
         
-        if self.configs.get("debug_mode") and self.configs["environment"] == "prod":
+        if self.configs.get("debug_mode") and str(self.configs["environment"]).lower() == "prod":
             raise ConfigurationValueError(self.__class__.__name__, "debug_mode")
 
         logging.info("Completed static validation of confidential compute config values")

@@ -105,6 +105,7 @@ if [[ $? -ne 0 ]]; then
 fi
 cat ${INPUT_DIR}/generated.rego
 
+bash "${SCRIPT_DIR}/../../azure-cc/deployment/check-image-policy.sh" "${INPUT_DIR}/generated.rego" || exit 1
 base64 -w0 < ${INPUT_DIR}/generated.rego > ${INPUT_DIR}/generated.rego.base64
 if [[ $? -ne 0 ]]; then
   echo "Failed to base64-encode policy file"

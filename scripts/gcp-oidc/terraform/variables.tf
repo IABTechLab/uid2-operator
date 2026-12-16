@@ -49,8 +49,9 @@ variable "min_replicas" {
 }
 
 variable "debug_mode" {
-  type    = bool
-  default = false
+  description = "Selects the Confidential Space debug image. Has no effect on operator validation."
+  type        = bool
+  default     = false
 }
 
 variable "ssl" {

@@ -2,17 +2,15 @@
 
 ## Generate Deployment Artifacts
 
-Generate deployment files by following command.
+From `scripts/azure-cc`, set `IMAGE` to the tagged operator image and `VERSION_NUMBER` to the release version, then run
 
+```sh
+IMAGE="$IMAGE" VERSION_NUMBER="$VERSION_NUMBER" OUTPUT_DIR=output MANIFEST_DIR=manifest bash ./deployment/generate-deployment-artifacts.sh
 ```
-IMAGE={IMAGE} OUTPUT_DIR=output ./deployment/generate-deployment-artifacts.sh
-```
-Following files will be generated:
 
-* Deployment files will be stored to directory `output`
-  * `operator-digest.txt`: the digest will be used as enclave ID to be registered in admin portal.
-  * Other files are used to deploy to Azure as described in the next section.
-* Deployment files will also be archived into file `output/uid2-operator-deployment-artifacts.zip`
+The script writes the deployment templates and parameter files to `output/`.
+Register the digest in `manifest/azure-cc-operator-digest-<version>.txt` as the enclave ID in the admin portal.
+Run the deployment commands below from `output/`.
 
 ## Deploy
 

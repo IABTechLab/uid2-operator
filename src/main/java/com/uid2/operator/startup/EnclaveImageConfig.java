@@ -1,5 +1,6 @@
 package com.uid2.operator.startup;
 
+import com.uid2.enclave.OperatorKeyRetrievalException;
 import com.uid2.operator.Const;
 import com.uid2.operator.model.IdentityScope;
 import com.uid2.shared.secure.Environment;
@@ -8,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -19,6 +21,7 @@ import java.util.regex.Pattern;
 
 public final class EnclaveImageConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger(EnclaveImageConfig.class);
+    private static final String API_TOKEN_SECRET_NAME = "API_TOKEN_SECRET_NAME";
     private static final String CORE_BASE_URL = "CORE_BASE_URL";
     private static final String OPTOUT_BASE_URL = "OPTOUT_BASE_URL";
     private static final String IDENTITY_SCOPE = "IDENTITY_SCOPE";
@@ -84,9 +87,26 @@ public final class EnclaveImageConfig {
             replaceOrigin(config, CORE_URLS, coreOrigin, CORE_BASE_URL);
             replaceOrigin(config, OPTOUT_URLS, optoutOrigin, OPTOUT_BASE_URL);
         }
-        String key = keyRetriever.retrieve(config);
+        String key = retrieveKey(keyRetriever, config);
         validateKey(key);
         return config.put(Const.Config.CoreApiTokenProp, key);
+    }
+
+    private String retrieveKey(KeyRetriever keyRetriever, JsonObject config) throws Exception {
+        try {
+            return keyRetriever.retrieve(config);
+        } catch (OperatorKeyRetrievalException e) {
+            var error = switch (e.getReason()) {
+                case NOT_FOUND -> StartupError.OPERATOR_KEY_NOT_FOUND;
+                case PERMISSION_DENIED -> StartupError.OPERATOR_KEY_PERMISSION;
+            };
+            throw new StartupException(platform, error, e.getMessage(), e);
+        } catch (InvocationTargetException e) {
+            if (platform == EnclavePlatform.GCP_OIDC && e.getCause() instanceof IllegalArgumentException) {
+                throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, API_TOKEN_SECRET_NAME, e);
+            }
+            throw e;
+        }
     }
 
     private Environment parseEnvironment() {
@@ -127,7 +147,7 @@ public final class EnclaveImageConfig {
         platformInputs.put(Const.Config.EnclavePlatformProp, platform.configValue);
         switch (platform) {
             case AWS_NITRO -> platformInputs.put(Const.Config.CoreApiTokenProp, required("operator_key"));
-            case GCP_OIDC -> platformInputs.put(Const.Config.GcpSecretVersionNameProp, required("API_TOKEN_SECRET_NAME"));
+            case GCP_OIDC -> platformInputs.put(Const.Config.GcpSecretVersionNameProp, required(API_TOKEN_SECRET_NAME));
             case AZURE_CC -> platformInputs.put(Const.Config.AzureVaultNameProp, required("VAULT_NAME"))
                     .put(Const.Config.AzureSecretNameProp, required("OPERATOR_KEY_SECRET_NAME"));
         }

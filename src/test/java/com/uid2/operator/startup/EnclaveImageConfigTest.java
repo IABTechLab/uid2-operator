@@ -2,6 +2,8 @@ package com.uid2.operator.startup;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import com.uid2.enclave.OperatorKeyRetrievalException;
+import com.uid2.enclave.OperatorKeyRetrievalException.Reason;
 import com.uid2.operator.MemoryAppender;
 import com.uid2.operator.Const;
 import io.vertx.core.json.JsonObject;
@@ -11,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -171,6 +174,44 @@ class EnclaveImageConfigTest {
             assertTrue(error.getMessage().startsWith("E03: ConfigurationMissingError\n" + field));
             assertTrue(error.getMessage().contains(guide));
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "NOT_FOUND, E02: OperatorKeyNotFoundError",
+            "PERMISSION_DENIED, E08: OperatorKeyPermissionError"})
+    void reportsKeyRetrievalFailure(Reason reason, String expected) {
+        var failure = new OperatorKeyRetrievalException(reason, "secret detail", new RuntimeException());
+        var error = assertThrows(StartupException.class, () -> failRetrieval("azure-cc", failure));
+        assertEquals(List.of(expected, "secret detail"), error.getMessage().lines().limit(2).toList());
+        assertSame(failure, error.getCause());
+    }
+
+    @Test
+    void reportsMalformedGcpSecretName() {
+        var failure = new InvocationTargetException(new IllegalArgumentException());
+        var error = assertThrows(StartupException.class, () -> failRetrieval("gcp-oidc", failure));
+        assertTrue(error.getMessage().startsWith("E04: ConfigurationValueError\nAPI_TOKEN_SECRET_NAME\n"), error::getMessage);
+    }
+
+    @Test
+    void propagatesUnclassifiedFailures() {
+        assertUnchanged("azure-cc", new InvocationTargetException(new IllegalArgumentException()));
+        assertUnchanged("gcp-oidc", new InvocationTargetException(new IllegalStateException()));
+        assertUnchanged("gcp-oidc", new IllegalArgumentException());
+    }
+
+    private static void assertUnchanged(String platform, Exception failure) {
+        assertSame(failure, assertThrows(Exception.class, () -> failRetrieval(platform, failure)));
+    }
+
+    private static void failRetrieval(String platform, Exception failure) throws Exception {
+        var env = inputs("UID2", "prod", "ignored");
+        env.put("enclave_platform", platform);
+        env.put("API_TOKEN_SECRET_NAME", "gcp-token");
+        env.put("VAULT_NAME", "azure-vault");
+        env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
+        EnclaveImageConfig.load(CONF, env, config -> { throw failure; }, PREFIX);
     }
 
     @Test

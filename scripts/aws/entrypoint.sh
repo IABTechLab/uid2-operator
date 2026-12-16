@@ -7,9 +7,6 @@ LOG_FILE="/home/start.txt"
 set -x
 exec &> >(tee -a "$LOG_FILE")
 
-PARAMETERIZED_CONFIG="/app/conf/config-overrides.json"
-OPERATOR_CONFIG="/tmp/final-config.json"
-
 set -o pipefail
 ulimit -n 65536
 
@@ -36,70 +33,47 @@ EOF
 
 install_time_sync_cron
 
-build_parameterized_config() {
-  curl -s -f -o "${PARAMETERIZED_CONFIG}" -x socks5h://127.0.0.1:3305 http://127.0.0.1:27015/getConfig
-  REQUIRED_KEYS=("optout_base_url" "core_base_url" "core_api_token" "optout_api_token" "environment" "uid_instance_id_prefix")
-  for key in "${REQUIRED_KEYS[@]}"; do
-    if ! jq -e "has(\"${key}\")" "${PARAMETERIZED_CONFIG}" > /dev/null; then
-      echo "Error: Key '${key}' is missing. Please add it to flask config server"
-      exit 1
-    fi
-  done
-  FILTER=$(printf '. | {')
-  for key in "${REQUIRED_KEYS[@]}"; do
-    FILTER+="$key: .${key}, "
-  done
-  FILTER+="debug_mode: .debug_mode, "
-  FILTER=${FILTER%, }'}'
-  jq "${FILTER}" "${PARAMETERIZED_CONFIG}" > "${PARAMETERIZED_CONFIG}.tmp" && mv "${PARAMETERIZED_CONFIG}.tmp" "${PARAMETERIZED_CONFIG}"
+# Keep the secret out of the startup log.
+set +x
+config=$(curl -sf -x socks5h://127.0.0.1:3305 http://127.0.0.1:27015/getConfig)
+
+has_key() {
+  jq -e --arg key "$1" 'has($key)' <<< "$config" > /dev/null
 }
 
-build_operator_config() {
-  CORE_BASE_URL=$(jq -r ".core_base_url" < "${PARAMETERIZED_CONFIG}")
-  OPTOUT_BASE_URL=$(jq -r ".optout_base_url" < "${PARAMETERIZED_CONFIG}")
-  DEPLOYMENT_ENVIRONMENT=$(jq -r ".environment" < "${PARAMETERIZED_CONFIG}")
-  DEBUG_MODE=$(jq -r ".debug_mode" < "${PARAMETERIZED_CONFIG}")
-
-  IDENTITY_SCOPE_LOWER=$(echo "${IDENTITY_SCOPE}" | tr '[:upper:]' '[:lower:]')
-  DEPLOYMENT_ENVIRONMENT_LOWER=$(echo "${DEPLOYMENT_ENVIRONMENT}" | tr '[:upper:]' '[:lower:]')
-  DEFAULT_CONFIG="/app/conf/${IDENTITY_SCOPE_LOWER}-${DEPLOYMENT_ENVIRONMENT_LOWER}-config.json"
-
-  if [[ "$DEPLOYMENT_ENVIRONMENT_LOWER" != "integ" && "$DEPLOYMENT_ENVIRONMENT_LOWER" != "prod" ]]; then
-    echo "Unsupported environment '${DEPLOYMENT_ENVIRONMENT}', expected integ or prod. Exiting."
+REQUIRED_KEYS=(environment operator_key uid_instance_id_prefix)
+for key in "${REQUIRED_KEYS[@]}"; do
+  if ! has_key "$key"; then
+    echo "Error: Key '$key' is missing. Please add it to flask config server"
     exit 1
   fi
+done
 
-  jq -s '.[0] * .[1]' "${DEFAULT_CONFIG}" "${PARAMETERIZED_CONFIG}" > "${OPERATOR_CONFIG}"
-
-  if [[ "$DEPLOYMENT_ENVIRONMENT_LOWER" == "prod" ]]; then
-    if [[ "$DEBUG_MODE" == "true" ]]; then
-      echo "Cannot run in DEBUG_MODE in production environment. Exiting."
-      exit 1
-    fi
-  fi
-
-  #TODO: Remove below logic after remote config management is implemented
-
-  if [[ "$DEPLOYMENT_ENVIRONMENT_LOWER" != "prod" ]]; then
-    #Allow override of base URL in non-prod environments
-    CORE_PATTERN="https://core.*uidapi.com"
-    OPTOUT_PATTERN="https://optout.*uidapi.com"
-    if [[ "$IDENTITY_SCOPE_LOWER" == "euid" ]]; then
-      CORE_PATTERN="https://core.*euid.eu"
-      OPTOUT_PATTERN="https://optout.*euid.eu"
-    fi
-    jq -s --arg core_re "${CORE_PATTERN}" --arg optout_re "${OPTOUT_PATTERN}" --arg core "${CORE_BASE_URL}" --arg optout "${OPTOUT_BASE_URL}" \
-      '(.[0] | walk(if type == "string" then gsub($core_re; $core) | gsub($optout_re; $optout) else . end)) * .[1]' \
-      "${DEFAULT_CONFIG}" "${PARAMETERIZED_CONFIG}" > "${OPERATOR_CONFIG}"
-  fi
-  
+config_value() {
+  jq -r --arg key "$1" '.[$key] // empty' <<< "$config"
 }
 
-build_parameterized_config
-build_operator_config
+DEPLOYMENT_ENVIRONMENT=$(config_value environment)
+operator_key=$(config_value operator_key)
+uid_instance_id_prefix=$(config_value uid_instance_id_prefix)
+if [[ -z "$uid_instance_id_prefix" ]]; then
+  echo "Error: uid_instance_id_prefix must not be empty"
+  exit 1
+fi
+export DEPLOYMENT_ENVIRONMENT operator_key uid_instance_id_prefix
 
+export_optional_url() {
+  local value
+  if has_key "$1"; then
+    value=$(config_value "$1")
+    export "$2=$value"
+  fi
+}
 
-DEBUG_MODE=$(jq -r ".debug_mode" < "${OPERATOR_CONFIG}")
+export_optional_url core_base_url CORE_BASE_URL
+export_optional_url optout_base_url OPTOUT_BASE_URL
+
+DEBUG_MODE=$(config_value debug_mode)
 LOGBACK_CONF="./conf/logback.xml"
 
 if [[ "$DEBUG_MODE" == "true" ]]; then
@@ -112,13 +86,12 @@ cd /app
 # -- start operator
 echo "Starting Java application..."
 
-java \
+exec java \
   -XX:MaxRAMPercentage=95 -XX:-UseCompressedOops -XX:+PrintFlagsFinal \
   -Djava.security.egd=file:/dev/./urandom \
   -Djava.library.path=/app/lib \
-  -Dvertx-config-path="${OPERATOR_CONFIG}" \
   -Dvertx.logger-delegate-factory-class-name=io.vertx.core.logging.SLF4JLogDelegateFactory \
-  -Dlogback.configurationFile=${LOGBACK_CONF} \
+  -Dlogback.configurationFile="${LOGBACK_CONF}" \
   -Dhttp_proxy=socks5://127.0.0.1:3305 \
   -jar /app/"${JAR_NAME}"-"${JAR_VERSION}".jar
 

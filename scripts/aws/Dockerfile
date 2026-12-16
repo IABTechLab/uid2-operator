@@ -13,6 +13,7 @@ ENV JAR_VERSION=${JAR_VERSION}
 ENV IMAGE_VERSION=${IMAGE_VERSION}
 ENV IDENTITY_SCOPE=${IDENTITY_SCOPE}
 ENV ENCLAVE_ENVIRONMENT="aws-nitro"
+ENV enclave_platform=aws-nitro
 
 # GNU coreutils replaces uutils: the uutils multi-call binary rejects its tools inside the enclave.
 RUN apt-get update \

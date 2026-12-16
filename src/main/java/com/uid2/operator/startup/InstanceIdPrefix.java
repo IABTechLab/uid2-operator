@@ -58,7 +58,7 @@ final class InstanceIdPrefix {
 
     private String gcpPrefix() {
         String id = readMetadata("id");
-        var match = VERSION.matcher(readMetadata("image"));
+        var match = VERSION.matcher(readMetadata("attributes/tee-image-reference"));
         String version = match.find() ? match.group("version") : "unknown";
         return "gcp-" + (id.isEmpty() ? "unknown" : hash(id)) + "-" + version;
     }

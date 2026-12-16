@@ -31,14 +31,15 @@ class LauncherInputsTest {
 
     @ParameterizedTest
     @CsvSource({
-            "12345, image:1.2.3-dev, gcp-599447-1.2.3",
-            "12345, untagged,        gcp-599447-unknown",
+            "12345, us-docker.pkg.dev/project/repo/operator:1.2.3-gcp-oidc, gcp-599447-1.2.3",
+            "12345, operator@sha256:abcd, gcp-599447-unknown",
             "     , image:1.2.3,     gcp-unknown-1.2.3",
             "12345,                , gcp-599447-unknown",
             "     ,                , gcp-unknown-unknown",
             "''   , ''             , gcp-unknown-unknown"})
     void gcpKeepsAvailableMetadata(String id, String image, String expected) throws Exception {
-        var metadata = Map.of("id", Optional.ofNullable(id), "image", Optional.ofNullable(image));
+        var metadata = Map.of("id", Optional.ofNullable(id),
+                "attributes/tee-image-reference", Optional.ofNullable(image));
         var prefix = new InstanceIdPrefix(field -> metadata.get(field).orElseThrow(IOException::new), CLOCK);
         var env = inputs("gcp-oidc");
         var config = EnclaveImageConfig.load(CONF, env, c -> "legacy", prefix);

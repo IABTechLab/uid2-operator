@@ -12,6 +12,8 @@ We will set up below in your GCP project
 - Ingress: Load balancer (with healthcheck), forwarding rules, firewall rules.
 - Egress: NAT.
 
+Use the Terraform template shipped with the operator image, including during rollbacks. Older Python launchers require Core and opt-out URL metadata that this template no longer supplies.
+
 ## Install Terraform
 
 1. Install Terraform if it is not already installed (visit [terraform.io](https://terraform.io) for other

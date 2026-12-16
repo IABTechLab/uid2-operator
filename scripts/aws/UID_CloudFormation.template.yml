@@ -109,10 +109,6 @@ Metadata:
         default: If choose to false for CustomizeEnclaceResource, enter memory for Enclave in MB
       EnclaveCPUCount:
         default: If choose to false for CustomizeEnclaceResource, enter CPU count for Enclave
-Conditions:
-  IsIntegEnvironment: !Equals
-    - !Ref DeployToEnvironment
-    - integ
 Resources:
   KMSKey:
     Type: AWS::KMS::Key
@@ -152,11 +148,7 @@ Resources:
       SecretString: !Join
         - ''
         - - '{'
-          - '"core_base_url": "'
-          - !If [IsIntegEnvironment, 'https://core-integ.uidapi.com', 'https://core-prod.uidapi.com']
-          - '", "optout_base_url": "'
-          - !If [IsIntegEnvironment, 'https://optout-integ.uidapi.com', 'https://optout-prod.uidapi.com']
-          - '", "operator_key": "'
+          - '"operator_key": "'
           - Ref: APIToken
           - '"'
           - ', "enclave_cpu_count": 6'

@@ -90,7 +90,7 @@ if ! grep -q "allow_environment_variable_dropping := true" ${INPUT_DIR}/generate
   echo "allow_environment_variable_dropping is not true in the generated policy"
   exit 1
 fi
-bash "${SCRIPT_DIR}/check-image-policy.sh" "${INPUT_DIR}/generated.rego" || exit 1
+bash "${SCRIPT_DIR}/require-image-settings.sh" "${INPUT_DIR}/generated.rego" || exit 1
 base64 -w0 < ${INPUT_DIR}/generated.rego > ${INPUT_DIR}/generated.rego.base64
 python3 ${SCRIPT_DIR}/generate.py ${INPUT_DIR}/generated.rego > ${MANIFEST_DIR}/${POLICY_DIGEST_FILE}
 

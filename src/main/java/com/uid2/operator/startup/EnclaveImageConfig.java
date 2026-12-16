@@ -38,6 +38,7 @@ public final class EnclaveImageConfig {
 
     private final Map<String, String> inputs;
     private final EnclavePlatform platform;
+    private final JsonObject platformInputs = new JsonObject();
     private final Environment environment;
     private final IdentityScope scope;
     private final URI coreOrigin;   // only set in local
@@ -52,19 +53,33 @@ public final class EnclaveImageConfig {
         boolean local = environment == Environment.Local;
         this.coreOrigin = local ? parseOrigin(CORE_BASE_URL) : null;
         this.optoutOrigin = local ? parseOrigin(OPTOUT_BASE_URL) : null;
+        parsePlatformInputs();
+        if (platform != EnclavePlatform.AWS_NITRO && (Boolean.parseBoolean(inputs.get("DEBUG_MODE"))
+                || Boolean.parseBoolean(inputs.get("SKIP_VALIDATIONS")))) {
+            LOGGER.warn("DEBUG_MODE and SKIP_VALIDATIONS are ignored");
+        }
         if (!local && (inputs.containsKey(CORE_BASE_URL) || inputs.containsKey(OPTOUT_BASE_URL))) {
             LOGGER.warn(CORE_BASE_URL + " and " + OPTOUT_BASE_URL + " overrides are ignored outside local");
         }
     }
 
     public static JsonObject load(Path directory, Map<String, String> inputs, KeyRetriever keyRetriever) throws Exception {
-        return new EnclaveImageConfig(inputs).build(directory, keyRetriever);
+        return load(directory, inputs, keyRetriever, new InstanceIdPrefix());
+    }
+
+    static JsonObject load(Path directory, Map<String, String> inputs, KeyRetriever keyRetriever,
+                           InstanceIdPrefix prefix) throws Exception {
+        var image = new EnclaveImageConfig(inputs);
+        var resolved = prefix.withPrefix(image.platform, inputs);
+        if (resolved.containsKey(Const.Config.UidInstanceIdPrefixProp)) {
+            image.platformInputs.put(Const.Config.UidInstanceIdPrefixProp, resolved.get(Const.Config.UidInstanceIdPrefixProp));
+        }
+        return image.build(directory, keyRetriever);
     }
 
     // Reads the image's config files, then fetches and checks the operator key.
     private JsonObject build(Path directory, KeyRetriever keyRetriever) throws Exception {
-        var config = readBakedConfig(directory);
-        applyPlatformInputs(config);
+        var config = readBakedConfig(directory).mergeIn(platformInputs);
         if (coreOrigin != null) {
             replaceOrigin(config, CORE_URLS, coreOrigin, CORE_BASE_URL);
             replaceOrigin(config, OPTOUT_URLS, optoutOrigin, OPTOUT_BASE_URL);
@@ -108,15 +123,12 @@ public final class EnclaveImageConfig {
         return read(directory.resolve("default-config.json")).mergeIn(read(directory.resolve(filename + "-config.json")));
     }
 
-    private void applyPlatformInputs(JsonObject config) {
-        config.put(Const.Config.EnclavePlatformProp, platform.configValue);
-        if (inputs.containsKey(Const.Config.UidInstanceIdPrefixProp)) {
-            config.put(Const.Config.UidInstanceIdPrefixProp, inputs.get(Const.Config.UidInstanceIdPrefixProp));
-        }
+    private void parsePlatformInputs() {
+        platformInputs.put(Const.Config.EnclavePlatformProp, platform.configValue);
         switch (platform) {
-            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, required("operator_key"));
-            case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required("API_TOKEN_SECRET_NAME"));
-            case AZURE_CC -> config.put(Const.Config.AzureVaultNameProp, required("VAULT_NAME"))
+            case AWS_NITRO -> platformInputs.put(Const.Config.CoreApiTokenProp, required("operator_key"));
+            case GCP_OIDC -> platformInputs.put(Const.Config.GcpSecretVersionNameProp, required("API_TOKEN_SECRET_NAME"));
+            case AZURE_CC -> platformInputs.put(Const.Config.AzureVaultNameProp, required("VAULT_NAME"))
                     .put(Const.Config.AzureSecretNameProp, required("OPERATOR_KEY_SECRET_NAME"));
         }
     }

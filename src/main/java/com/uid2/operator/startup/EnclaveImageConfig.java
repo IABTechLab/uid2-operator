@@ -53,7 +53,7 @@ public final class EnclaveImageConfig {
     private final URI coreOrigin;   // only set in local
     private final URI optoutOrigin; // only set in local
 
-    // Checks every input. No file or network access happens here.
+    // Platform-specific inputs are validated in applyPlatformInputs().
     private EnclaveImageConfig(Map<String, String> inputs) {
         this.inputs = inputs;
         this.platform = EnclavePlatform.fromConfig(inputs.get(Const.Config.EnclavePlatformProp));
@@ -62,11 +62,16 @@ public final class EnclaveImageConfig {
         boolean local = environment == Environment.Local;
         this.coreOrigin = local ? parseOrigin(CORE_BASE_URL) : null;
         this.optoutOrigin = local ? parseOrigin(OPTOUT_BASE_URL) : null;
+        warnOnIgnoredInputs();
+    }
+
+    private void warnOnIgnoredInputs() {
         if (platform != EnclavePlatform.AWS_NITRO && (Boolean.parseBoolean(inputs.get(DEBUG_MODE))
                 || Boolean.parseBoolean(inputs.get(SKIP_VALIDATIONS)))) {
             LOGGER.warn(DEBUG_MODE + " and " + SKIP_VALIDATIONS + " are ignored");
         }
-        if (!local && (inputs.containsKey(CORE_BASE_URL) || inputs.containsKey(OPTOUT_BASE_URL))) {
+        if (environment != Environment.Local
+                && (inputs.containsKey(CORE_BASE_URL) || inputs.containsKey(OPTOUT_BASE_URL))) {
             LOGGER.warn(CORE_BASE_URL + " and " + OPTOUT_BASE_URL + " overrides are ignored outside local");
         }
     }

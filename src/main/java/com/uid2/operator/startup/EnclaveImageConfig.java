@@ -9,7 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -21,7 +20,12 @@ import java.util.regex.Pattern;
 
 public final class EnclaveImageConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger(EnclaveImageConfig.class);
+    private static final String DEPLOYMENT_ENVIRONMENT = "DEPLOYMENT_ENVIRONMENT";
     private static final String API_TOKEN_SECRET_NAME = "API_TOKEN_SECRET_NAME";
+    private static final String VAULT_NAME = "VAULT_NAME";
+    private static final String OPERATOR_KEY_SECRET_NAME = "OPERATOR_KEY_SECRET_NAME";
+    private static final String DEBUG_MODE = "DEBUG_MODE";
+    private static final String SKIP_VALIDATIONS = "SKIP_VALIDATIONS";
     private static final String CORE_BASE_URL = "CORE_BASE_URL";
     private static final String OPTOUT_BASE_URL = "OPTOUT_BASE_URL";
     private static final String IDENTITY_SCOPE = "IDENTITY_SCOPE";
@@ -32,6 +36,8 @@ public final class EnclaveImageConfig {
             Const.Config.ServiceLinkMetadataPathProp, Const.Config.CloudEncryptionKeysMetadataPathProp,
             Const.Config.RuntimeConfigMetadataPathProp);
     static final List<String> OPTOUT_URLS = List.of(Const.Config.OptOutMetadataPathProp, Const.Config.OptOutApiUriProp);
+    private static final Pattern GCP_SECRET_VERSION =
+            Pattern.compile("projects/[^/]+(?:/locations/[^/]+)?/secrets/[^/]+/versions/[^/]+");
     private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-.-(?<env>[IPL])-\\d+-.*");
 
     @FunctionalInterface
@@ -57,9 +63,9 @@ public final class EnclaveImageConfig {
         this.coreOrigin = local ? parseOrigin(CORE_BASE_URL) : null;
         this.optoutOrigin = local ? parseOrigin(OPTOUT_BASE_URL) : null;
         parsePlatformInputs();
-        if (platform != EnclavePlatform.AWS_NITRO && (Boolean.parseBoolean(inputs.get("DEBUG_MODE"))
-                || Boolean.parseBoolean(inputs.get("SKIP_VALIDATIONS")))) {
-            LOGGER.warn("DEBUG_MODE and SKIP_VALIDATIONS are ignored");
+        if (platform != EnclavePlatform.AWS_NITRO && (Boolean.parseBoolean(inputs.get(DEBUG_MODE))
+                || Boolean.parseBoolean(inputs.get(SKIP_VALIDATIONS)))) {
+            LOGGER.warn(DEBUG_MODE + " and " + SKIP_VALIDATIONS + " are ignored");
         }
         if (!local && (inputs.containsKey(CORE_BASE_URL) || inputs.containsKey(OPTOUT_BASE_URL))) {
             LOGGER.warn(CORE_BASE_URL + " and " + OPTOUT_BASE_URL + " overrides are ignored outside local");
@@ -72,17 +78,13 @@ public final class EnclaveImageConfig {
 
     static JsonObject load(Path directory, Map<String, String> inputs, KeyRetriever keyRetriever,
                            InstanceIdPrefix prefix) throws Exception {
-        var image = new EnclaveImageConfig(inputs);
-        var resolved = prefix.withPrefix(image.platform, inputs);
-        if (resolved.containsKey(Const.Config.UidInstanceIdPrefixProp)) {
-            image.platformInputs.put(Const.Config.UidInstanceIdPrefixProp, resolved.get(Const.Config.UidInstanceIdPrefixProp));
-        }
-        return image.build(directory, keyRetriever);
+        return new EnclaveImageConfig(inputs).build(directory, keyRetriever, prefix);
     }
 
-    // Reads the image's config files, then fetches and checks the operator key.
-    private JsonObject build(Path directory, KeyRetriever keyRetriever) throws Exception {
+    // Reads the image's config files, resolves the instance prefix, then fetches and checks the operator key.
+    private JsonObject build(Path directory, KeyRetriever keyRetriever, InstanceIdPrefix prefix) throws Exception {
         var config = readBakedConfig(directory).mergeIn(platformInputs);
+        prefix.resolve(platform, inputs).ifPresent(value -> config.put(Const.Config.UidInstanceIdPrefixProp, value));
         if (coreOrigin != null) {
             replaceOrigin(config, CORE_URLS, coreOrigin, CORE_BASE_URL);
             replaceOrigin(config, OPTOUT_URLS, optoutOrigin, OPTOUT_BASE_URL);
@@ -101,18 +103,13 @@ public final class EnclaveImageConfig {
                 case PERMISSION_DENIED -> StartupError.OPERATOR_KEY_PERMISSION;
             };
             throw new StartupException(platform, error, e.getMessage(), e);
-        } catch (InvocationTargetException e) {
-            if (platform == EnclavePlatform.GCP_OIDC && e.getCause() instanceof IllegalArgumentException) {
-                throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, API_TOKEN_SECRET_NAME, e);
-            }
-            throw e;
         }
     }
 
     private Environment parseEnvironment() {
-        var environment = Environment.fromString(required("DEPLOYMENT_ENVIRONMENT"));
+        var environment = Environment.fromString(required(DEPLOYMENT_ENVIRONMENT));
         if (environment == null) {
-            throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, "DEPLOYMENT_ENVIRONMENT");
+            throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, DEPLOYMENT_ENVIRONMENT);
         }
         return environment;
     }
@@ -147,9 +144,15 @@ public final class EnclaveImageConfig {
         platformInputs.put(Const.Config.EnclavePlatformProp, platform.configValue);
         switch (platform) {
             case AWS_NITRO -> platformInputs.put(Const.Config.CoreApiTokenProp, required("operator_key"));
-            case GCP_OIDC -> platformInputs.put(Const.Config.GcpSecretVersionNameProp, required(API_TOKEN_SECRET_NAME));
-            case AZURE_CC -> platformInputs.put(Const.Config.AzureVaultNameProp, required("VAULT_NAME"))
-                    .put(Const.Config.AzureSecretNameProp, required("OPERATOR_KEY_SECRET_NAME"));
+            case GCP_OIDC -> {
+                String name = required(API_TOKEN_SECRET_NAME);
+                if (!GCP_SECRET_VERSION.matcher(name).matches()) {
+                    throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, API_TOKEN_SECRET_NAME);
+                }
+                platformInputs.put(Const.Config.GcpSecretVersionNameProp, name);
+            }
+            case AZURE_CC -> platformInputs.put(Const.Config.AzureVaultNameProp, required(VAULT_NAME))
+                    .put(Const.Config.AzureSecretNameProp, required(OPERATOR_KEY_SECRET_NAME));
         }
     }
 

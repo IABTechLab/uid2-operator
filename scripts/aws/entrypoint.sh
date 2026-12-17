@@ -41,14 +41,6 @@ has_key() {
   jq -e --arg key "$1" 'has($key)' <<< "$config" > /dev/null
 }
 
-REQUIRED_KEYS=(environment operator_key uid_instance_id_prefix)
-for key in "${REQUIRED_KEYS[@]}"; do
-  if ! has_key "$key"; then
-    echo "Error: Key '$key' is missing. Please add it to flask config server"
-    exit 1
-  fi
-done
-
 config_value() {
   jq -r --arg key "$1" '.[$key] // empty' <<< "$config"
 }

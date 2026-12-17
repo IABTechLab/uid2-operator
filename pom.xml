@@ -19,10 +19,10 @@
         <!-- check micrometer.version vertx-micrometer-metrics consumes before bumping up -->
         <micrometer.version>1.12.13</micrometer.version>
         <accp.version>2.5.0</accp.version>
-        <enclave-api.version>2.1.6</enclave-api.version>
+        <enclave-api.version>2.2.0</enclave-api.version>
         <enclave-aws.version>2.1.0</enclave-aws.version>
-        <enclave-azure.version>2.1.19</enclave-azure.version> 
-        <enclave-gcp.version>2.1.9</enclave-gcp.version> 
+        <enclave-azure.version>2.1.45</enclave-azure.version>
+        <enclave-gcp.version>2.1.19</enclave-gcp.version>
         <uid2-shared.version>11.7.27</uid2-shared.version>
         <image.version>${project.version}</image.version>
         <maven.compiler.source>25</maven.compiler.source>

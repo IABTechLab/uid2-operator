@@ -13,12 +13,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 final class InstanceIdPrefix {
     private static final Logger LOGGER = LoggerFactory.getLogger(InstanceIdPrefix.class);
+    private static final String IMAGE_VERSION = "IMAGE_VERSION";
     private static final Pattern VERSION = Pattern.compile(":(?<version>\\d+\\.\\d+\\.\\d+)");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -39,21 +40,13 @@ final class InstanceIdPrefix {
         this.clock = clock;
     }
 
-    Map<String, String> withPrefix(EnclavePlatform platform, Map<String, String> inputs) {
+    Optional<String> resolve(EnclavePlatform platform, Map<String, String> inputs) {
         return switch (platform) {
-            case AWS_NITRO -> inputs;
-            case GCP_OIDC -> copyWithPrefix(inputs, gcpPrefix());
-            case AZURE_CC -> {
-                String version = inputs.getOrDefault("IMAGE_VERSION", "unknown");
-                yield copyWithPrefix(inputs, "azr-" + hash(LocalTime.now(clock).format(TIME)) + "-" + version);
-            }
+            case AWS_NITRO -> Optional.ofNullable(inputs.get(Const.Config.UidInstanceIdPrefixProp)); // built by the host
+            case GCP_OIDC -> Optional.of(gcpPrefix());
+            case AZURE_CC -> Optional.of("azr-" + hash(LocalTime.now(clock).format(TIME)) + "-"
+                    + inputs.getOrDefault(IMAGE_VERSION, "unknown"));
         };
-    }
-
-    private static Map<String, String> copyWithPrefix(Map<String, String> inputs, String prefix) {
-        var copy = new HashMap<>(inputs);
-        copy.put(Const.Config.UidInstanceIdPrefixProp, prefix);
-        return copy;
     }
 
     private String gcpPrefix() {

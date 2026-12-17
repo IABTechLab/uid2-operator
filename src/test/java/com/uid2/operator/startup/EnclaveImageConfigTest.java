@@ -28,7 +28,8 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EnclaveImageConfigTest {
-    private static final InstanceIdPrefix PREFIX = new InstanceIdPrefix(field -> "12345", Clock.systemUTC());
+    private static final InstanceIdPrefix PREFIX = new InstanceIdPrefix(
+            Map.of("id", "12345", "attributes/tee-image-reference", "example/operator:1.2.3")::get, Clock.systemUTC());
     private static final Path CONF = Path.of("scripts/conf");
     private static final String LOCAL_KEY = "UID2-O-L-123-example";
     private static final String GCP_SECRET = "projects/example/secrets/operator-key/versions/1";
@@ -223,8 +224,7 @@ class EnclaveImageConfigTest {
             "projects/example/secrets/key,    E04: ConfigurationValueError",
             "projects/example/secrets/key/versions/1/extra, E04: ConfigurationValueError"})
     void rejectsGcpSecretNameBeforeReadingFilesOrMetadata(String name, String expected) {
-        var env = inputs("UID2", "prod", "ignored");
-        env.put("enclave_platform", "gcp-oidc");
+        var env = platformInputs("gcp-oidc");
         env.put("API_TOKEN_SECRET_NAME", name);
         var prefix = new InstanceIdPrefix(field -> fail("unexpected metadata request"), Clock.systemUTC());
         var error = assertThrows(StartupException.class, () -> EnclaveImageConfig.load(Path.of("missing"), env,
@@ -237,8 +237,7 @@ class EnclaveImageConfigTest {
             "projects/example/secrets/operator-key/versions/latest",
             "projects/example/locations/europe-west1/secrets/operator-key/versions/1"})
     void retrievesKeyUsingGcpSecretName(String name) throws Exception {
-        var env = inputs("UID2", "prod", "ignored");
-        env.put("enclave_platform", "gcp-oidc");
+        var env = platformInputs("gcp-oidc");
         env.put("API_TOKEN_SECRET_NAME", name);
         var config = EnclaveImageConfig.load(CONF, env, resolved -> {
             assertEquals(name, resolved.getString(Const.Config.GcpSecretVersionNameProp));
@@ -249,20 +248,28 @@ class EnclaveImageConfigTest {
 
     @ParameterizedTest
     @CsvSource({
-            "gcp-oidc,  gcp-599447-unknown",
+            "gcp-oidc,  gcp-599447-1.2.3",
             "aws-nitro, test-instance"})
     void putsResolvedInstancePrefixIntoConfig(String platform, String expected) throws Exception {
         var config = EnclaveImageConfig.load(CONF, platformInputs(platform), resolved -> "legacy", PREFIX);
         assertEquals(expected, config.getString(Const.Config.UidInstanceIdPrefixProp));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc, ''",
+            "gcp-oidc, ' '",
+            "azure-cc, ''",
+            "azure-cc, ' '"})
+    void rejectsBlankRetrievedKey(String platform, String key) {
+        var error = assertThrows(StartupException.class,
+                () -> EnclaveImageConfig.load(CONF, platformInputs(platform), config -> key, PREFIX));
+        assertEquals(List.of("E03: ConfigurationMissingError", "operator_key"), error.getMessage().lines().limit(2).toList());
+    }
+
     @Test
     void retrievesKeyUsingAzureVaultAndSecretName() throws Exception {
-        var env = inputs("UID2", "prod", "ignored");
-        env.put("enclave_platform", "azure-cc");
-        env.put("VAULT_NAME", "azure-vault");
-        env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
-        var config = EnclaveImageConfig.load(CONF, env, resolved -> {
+        var config = EnclaveImageConfig.load(CONF, platformInputs("azure-cc"), resolved -> {
             assertEquals("azure-vault", resolved.getString(Const.Config.AzureVaultNameProp));
             assertEquals("azure-token", resolved.getString(Const.Config.AzureSecretNameProp));
             return "UID2-O-P-1-example";

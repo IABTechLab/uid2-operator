@@ -48,7 +48,7 @@ public final class EnclaveImageConfig {
 
     private final Map<String, String> inputs;
     private final EnclavePlatform platform;
-    private final JsonObject platformInputs = new JsonObject();
+    private final JsonObject platformInputs;
     private final Environment environment;
     private final IdentityScope scope;
     private final URI coreOrigin;   // only set in local
@@ -63,7 +63,7 @@ public final class EnclaveImageConfig {
         boolean local = environment == Environment.Local;
         this.coreOrigin = local ? parseOrigin(CORE_BASE_URL) : null;
         this.optoutOrigin = local ? parseOrigin(OPTOUT_BASE_URL) : null;
-        parsePlatformInputs();
+        this.platformInputs = parsePlatformInputs();
         if (platform != EnclavePlatform.AWS_NITRO && (Boolean.parseBoolean(inputs.get(DEBUG_MODE))
                 || Boolean.parseBoolean(inputs.get(SKIP_VALIDATIONS)))) {
             LOGGER.warn(DEBUG_MODE + " and " + SKIP_VALIDATIONS + " are ignored");
@@ -141,8 +141,8 @@ public final class EnclaveImageConfig {
         return read(directory.resolve("default-config.json")).mergeIn(read(directory.resolve(filename + "-config.json")));
     }
 
-    private void parsePlatformInputs() {
-        platformInputs.put(Const.Config.EnclavePlatformProp, platform.configValue);
+    private JsonObject parsePlatformInputs() {
+        var platformInputs = new JsonObject().put(Const.Config.EnclavePlatformProp, platform.configValue);
         switch (platform) {
             case AWS_NITRO -> platformInputs.put(Const.Config.CoreApiTokenProp, required(OPERATOR_KEY));
             case GCP_OIDC -> {
@@ -155,6 +155,7 @@ public final class EnclaveImageConfig {
             case AZURE_CC -> platformInputs.put(Const.Config.AzureVaultNameProp, required(VAULT_NAME))
                     .put(Const.Config.AzureSecretNameProp, required(OPERATOR_KEY_SECRET_NAME));
         }
+        return platformInputs;
     }
 
     private void validateKey(String key) {

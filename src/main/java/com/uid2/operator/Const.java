@@ -19,6 +19,9 @@ public class Const extends com.uid2.shared.Const {
         public static final String ValidateServiceLinks = "validate_service_links";
         public static final String OperatorTypeProp = "operator_type";
         public static final String EnclavePlatformProp = "enclave_platform";
+        public static final String EnclavePlatformAwsNitro = "aws-nitro";
+        public static final String EnclavePlatformGcpOidc = "gcp-oidc";
+        public static final String EnclavePlatformAzureCc = "azure-cc";
         public static final String EncryptedFiles = "encrypted_files";
         public static final String PodTerminationCheckInterval = "pod_termination_check_interval";
 

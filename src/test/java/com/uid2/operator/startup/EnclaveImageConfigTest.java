@@ -223,11 +223,11 @@ class EnclaveImageConfigTest {
             "operator-key,                    E04: ConfigurationValueError",
             "projects/example/secrets/key,    E04: ConfigurationValueError",
             "projects/example/secrets/key/versions/1/extra, E04: ConfigurationValueError"})
-    void rejectsGcpSecretNameBeforeReadingFilesOrMetadata(String name, String expected) {
+    void rejectsGcpSecretNameBeforeMetadataOrKeyRetrieval(String name, String expected) {
         var env = platformInputs("gcp-oidc");
         env.put("API_TOKEN_SECRET_NAME", name);
         var prefix = new InstanceIdPrefix(field -> fail("unexpected metadata request"), Clock.systemUTC());
-        var error = assertThrows(StartupException.class, () -> EnclaveImageConfig.load(Path.of("missing"), env,
+        var error = assertThrows(StartupException.class, () -> EnclaveImageConfig.load(CONF, env,
                 config -> fail("unexpected key retrieval"), prefix));
         assertEquals(List.of(expected, "API_TOKEN_SECRET_NAME"), error.getMessage().lines().limit(2).toList());
     }

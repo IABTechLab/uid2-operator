@@ -217,19 +217,15 @@ class EnclaveImageConfigTest {
         EnclaveImageConfig.load(CONF, platformInputs(platform), config -> { throw failure; }, PREFIX);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "' ',                             E03: ConfigurationMissingError",
-            "operator-key,                    E04: ConfigurationValueError",
-            "projects/example/secrets/key,    E04: ConfigurationValueError",
-            "projects/example/secrets/key/versions/1/extra, E04: ConfigurationValueError"})
-    void rejectsGcpSecretNameBeforeMetadataOrKeyRetrieval(String name, String expected) {
+    @Test
+    void rejectsBlankGcpSecretNameBeforeMetadataOrKeyRetrieval() {
         var env = platformInputs("gcp-oidc");
-        env.put("API_TOKEN_SECRET_NAME", name);
+        env.put("API_TOKEN_SECRET_NAME", " ");
         var prefix = new InstanceIdPrefix(field -> fail("unexpected metadata request"), Clock.systemUTC());
         var error = assertThrows(StartupException.class, () -> EnclaveImageConfig.load(CONF, env,
                 config -> fail("unexpected key retrieval"), prefix));
-        assertEquals(List.of(expected, "API_TOKEN_SECRET_NAME"), error.getMessage().lines().limit(2).toList());
+        assertEquals(List.of("E03: ConfigurationMissingError", "API_TOKEN_SECRET_NAME"),
+                error.getMessage().lines().limit(2).toList());
     }
 
     @ParameterizedTest

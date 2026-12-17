@@ -35,11 +35,7 @@ install_time_sync_cron
 
 # Keep the secret out of the startup log.
 set +x
-config=$(curl -sf -x socks5h://127.0.0.1:3305 http://127.0.0.1:27015/getConfig)
-
-has_key() {
-  jq -e --arg key "$1" 'has($key)' <<< "$config" > /dev/null
-}
+config=$(curl -sSf -x socks5h://127.0.0.1:3305 http://127.0.0.1:27015/getConfig)
 
 config_value() {
   jq -r --arg key "$1" '.[$key] // empty' <<< "$config"
@@ -56,8 +52,8 @@ export DEPLOYMENT_ENVIRONMENT operator_key uid_instance_id_prefix
 
 export_optional_url() {
   local value
-  if has_key "$1"; then
-    value=$(config_value "$1")
+  value=$(config_value "$1")
+  if [[ -n "$value" ]]; then
     export "$2=$value"
   fi
 }

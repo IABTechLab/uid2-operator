@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 public final class EnclaveImageConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger(EnclaveImageConfig.class);
     private static final String DEPLOYMENT_ENVIRONMENT = "DEPLOYMENT_ENVIRONMENT";
+    private static final String OPERATOR_KEY = "operator_key";
     private static final String API_TOKEN_SECRET_NAME = "API_TOKEN_SECRET_NAME";
     private static final String VAULT_NAME = "VAULT_NAME";
     private static final String OPERATOR_KEY_SECRET_NAME = "OPERATOR_KEY_SECRET_NAME";
@@ -143,7 +144,7 @@ public final class EnclaveImageConfig {
     private void parsePlatformInputs() {
         platformInputs.put(Const.Config.EnclavePlatformProp, platform.configValue);
         switch (platform) {
-            case AWS_NITRO -> platformInputs.put(Const.Config.CoreApiTokenProp, required("operator_key"));
+            case AWS_NITRO -> platformInputs.put(Const.Config.CoreApiTokenProp, required(OPERATOR_KEY));
             case GCP_OIDC -> {
                 String name = required(API_TOKEN_SECRET_NAME);
                 if (!GCP_SECRET_VERSION.matcher(name).matches()) {
@@ -158,7 +159,7 @@ public final class EnclaveImageConfig {
 
     private void validateKey(String key) {
         if (key == null || key.isBlank()) {
-            throw new StartupException(platform, StartupError.CONFIGURATION_MISSING, "operator_key");
+            throw new StartupException(platform, StartupError.CONFIGURATION_MISSING, OPERATOR_KEY);
         }
         var match = KEY.matcher(key);
         boolean newKeyFormat = match.matches(); // false for legacy and T keys, which have no environment letter
@@ -168,7 +169,7 @@ public final class EnclaveImageConfig {
             case Production -> !newKeyFormat || match.group("env").equals("P");
         };
         if (!valid) {
-            throw new StartupException(platform, StartupError.OPERATOR_KEY_VALIDATION, "operator_key");
+            throw new StartupException(platform, StartupError.OPERATOR_KEY_VALIDATION, OPERATOR_KEY);
         }
     }
 

@@ -245,7 +245,15 @@ class EnclaveImageConfigTest {
             return "UID2-O-P-1-example";
         }, PREFIX);
         assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
-        assertEquals("gcp-599447-unknown", config.getString(Const.Config.UidInstanceIdPrefixProp));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc,  gcp-599447-unknown",
+            "aws-nitro, test-instance"})
+    void putsResolvedInstancePrefixIntoConfig(String platform, String expected) throws Exception {
+        var config = EnclaveImageConfig.load(CONF, platformInputs(platform), resolved -> "legacy", PREFIX);
+        assertEquals(expected, config.getString(Const.Config.UidInstanceIdPrefixProp));
     }
 
     @Test
@@ -281,17 +289,28 @@ class EnclaveImageConfigTest {
 
     @ParameterizedTest
     @CsvSource({
-            "gcp-oidc,  TrUe,  false, 1",
-            "azure-cc,  false, TRUE,  1",
-            "azure-cc,  true,  true,  1",
-            "gcp-oidc,  false, false, 0",
-            "aws-nitro, true,  true,  0"})
-    void warnsOnceForIgnoredFlags(String platform, String debug, String skip, int expected) throws Exception {
+            "gcp-oidc, TrUe,  false",
+            "azure-cc, false, TRUE",
+            "azure-cc, true,  true"})
+    void warnsOnceForIgnoredFlags(String platform, String debug, String skip) throws Exception {
         var env = platformInputs(platform);
         env.put("DEBUG_MODE", debug);
         env.put("SKIP_VALIDATIONS", skip);
         EnclaveImageConfig.load(CONF, env, config -> "legacy", PREFIX);
-        assertEquals(expected, logs.search("DEBUG_MODE and SKIP_VALIDATIONS are ignored", Level.WARN).size());
+        assertEquals(1, logs.search("DEBUG_MODE and SKIP_VALIDATIONS are ignored", Level.WARN).size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc,  false, false",
+            "azure-cc,  false, false",
+            "aws-nitro, true,  true"})
+    void doesNotWarnForFalseFlagsOrOnAws(String platform, String debug, String skip) throws Exception {
+        var env = platformInputs(platform);
+        env.put("DEBUG_MODE", debug);
+        env.put("SKIP_VALIDATIONS", skip);
+        EnclaveImageConfig.load(CONF, env, config -> "legacy", PREFIX);
+        assertEquals(List.of(), logs.search("", Level.WARN));
     }
 
     @ParameterizedTest

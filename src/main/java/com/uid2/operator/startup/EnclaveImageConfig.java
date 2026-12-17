@@ -37,8 +37,6 @@ public final class EnclaveImageConfig {
             Const.Config.ServiceLinkMetadataPathProp, Const.Config.CloudEncryptionKeysMetadataPathProp,
             Const.Config.RuntimeConfigMetadataPathProp);
     static final List<String> OPTOUT_URLS = List.of(Const.Config.OptOutMetadataPathProp, Const.Config.OptOutApiUriProp);
-    private static final Pattern GCP_SECRET_VERSION =
-            Pattern.compile("projects/[^/]+(?:/locations/[^/]+)?/secrets/[^/]+/versions/[^/]+");
     private static final Pattern KEY = Pattern.compile("(?:UID2|EUID)-.-(?<env>[IPL])-\\d+-.*");
 
     @FunctionalInterface
@@ -149,13 +147,7 @@ public final class EnclaveImageConfig {
         config.put(Const.Config.EnclavePlatformProp, platform.configValue);
         switch (platform) {
             case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, required(OPERATOR_KEY));
-            case GCP_OIDC -> {
-                String name = required(API_TOKEN_SECRET_NAME);
-                if (!GCP_SECRET_VERSION.matcher(name).matches()) {
-                    throw new StartupException(platform, StartupError.CONFIGURATION_VALUE, API_TOKEN_SECRET_NAME);
-                }
-                config.put(Const.Config.GcpSecretVersionNameProp, name);
-            }
+            case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required(API_TOKEN_SECRET_NAME));
             case AZURE_CC -> config.put(Const.Config.AzureVaultNameProp, required(VAULT_NAME))
                     .put(Const.Config.AzureSecretNameProp, required(OPERATOR_KEY_SECRET_NAME));
         }

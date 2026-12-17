@@ -112,7 +112,9 @@ class EC2(ConfidentialCompute):
         def add_defaults(configs: Dict[str, any]) ->  AWSConfidentialComputeConfig:
             """Adds default values to configuration if missing. Sets operator_key if only api_token is specified for backward compatibility """
             default_capacity = self.__get_max_capacity()
-            configs.setdefault("operator_key", configs.get("api_token"))
+            if not configs.get("operator_key") and configs.get("api_token"):
+                logging.warning("api_token is deprecated in the secret; rename it to operator_key")
+                configs["operator_key"] = configs["api_token"]
             configs.setdefault("enclave_memory_mb", default_capacity["enclave_memory_mb"])
             configs.setdefault("enclave_cpu_count", default_capacity["enclave_cpu_count"])
             configs.setdefault("debug_mode", False)
@@ -323,8 +325,9 @@ class EC2(ConfidentialCompute):
         secret_manager_key = self.__get_secret_name_from_userdata()
         self._set_confidential_config(secret_manager_key)
         logging.info(f"Fetched configs from {secret_manager_key}")
-        if not self.configs.get("skip_validations"):
-            self.validate_configuration()
+        if self.configs.get("skip_validations"):
+            logging.warning("skip_validations is ignored")
+        self.validate_configuration()
         self._setup_auxiliaries()
         self._validate_auxiliaries()
         self.__run_nitro_enclave()

@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 
 final class InstanceIdPrefix {
     private static final Logger LOGGER = LoggerFactory.getLogger(InstanceIdPrefix.class);
+    private static final String GCP_INSTANCE_METADATA_URL =
+            "http://169.254.169.254/computeMetadata/v1/instance/";
     private static final String IMAGE_VERSION = "IMAGE_VERSION";
     private static final Pattern VERSION = Pattern.compile(":(?<version>\\d+\\.\\d+\\.\\d+)");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -72,7 +74,7 @@ final class InstanceIdPrefix {
     }
 
     private static String fetchMetadata(String field) throws IOException {
-        var uri = URI.create("http://169.254.169.254/computeMetadata/v1/instance/" + field);
+        var uri = URI.create(GCP_INSTANCE_METADATA_URL + field);
         var connection = (HttpURLConnection) uri.toURL().openConnection(Proxy.NO_PROXY);
         try {
             connection.setRequestProperty("Metadata-Flavor", "Google");

@@ -273,7 +273,7 @@ public class Main {
 
         java.security.Security.setProperty("networkaddress.cache.ttl" , "60");
 
-        if (isEnclaveImage(System.getenv())) {
+        if (isEnclaveImage(Boolean.getBoolean("uid2.enclaveImage"), System.getenv())) {
             Vertx vertx = createVertx();
             try {
                 JsonObject config = EnclaveImageConfig.load(Path.of("conf"), System.getenv(), c -> createOperatorKeyRetriever(c).retrieve());
@@ -315,8 +315,9 @@ public class Main {
         });
     }
 
-    static boolean isEnclaveImage(Map<String, String> env) {
-        return !Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp));
+    static boolean isEnclaveImage(boolean requireEnclave, Map<String, String> env) {
+        // Azure can drop environment variables before starting the JVM.
+        return requireEnclave || !Strings.isNullOrEmpty(env.get(Const.Config.EnclavePlatformProp));
     }
 
     private static void exitOnStartupFailure(Vertx vertx, Exception e) {

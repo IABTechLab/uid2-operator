@@ -8,9 +8,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EnclaveImageGateTest {
     @Test
-    void isEnclaveImageOnlyWhenEnclavePlatformIsSet() {
-        assertFalse(Main.isEnclaveImage(Map.of()));
-        assertFalse(Main.isEnclaveImage(Map.of("enclave_platform", "")));
-        assertTrue(Main.isEnclaveImage(Map.of("enclave_platform", "aws-nitro")));
+    void detectsEnclavePlatformWithoutImageFlag() {
+        assertFalse(Main.isEnclaveImage(false, Map.of()));
+        assertFalse(Main.isEnclaveImage(false, Map.of("enclave_platform", "")));
+        assertTrue(Main.isEnclaveImage(false, Map.of("enclave_platform", "aws-nitro")));
+    }
+
+    @Test
+    void enclaveImageFlagPreventsFallbackWhenPlatformIsMissingOrEmpty() {
+        assertTrue(Main.isEnclaveImage(true, Map.of()));
+        assertTrue(Main.isEnclaveImage(true, Map.of("enclave_platform", "")));
     }
 }

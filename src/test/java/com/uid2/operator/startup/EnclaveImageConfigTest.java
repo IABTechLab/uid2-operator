@@ -178,6 +178,16 @@ class EnclaveImageConfigTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"enclave_platform", "IDENTITY_SCOPE"})
+    void rejectsMissingAzureImageSetting(String setting) {
+        var env = inputs("UID2", "prod", "unused");
+        env.put("enclave_platform", "azure-cc");
+        env.remove(setting);
+        var error = assertThrows(IllegalStateException.class, () -> load(env));
+        assertTrue(error.getMessage().contains(setting));
+    }
+
+    @ParameterizedTest
     @CsvSource({"gcp-oidc,API_TOKEN_SECRET_NAME,operator-private-gcp-confidential-space",
             "azure-cc,VAULT_NAME,operator-guide-azure-enclave",
             "azure-cc,OPERATOR_KEY_SECRET_NAME,operator-guide-azure-enclave"})

@@ -22,8 +22,6 @@ from confidential_compute import ConfidentialCompute, ConfidentialComputeConfig,
 class AWSConfidentialComputeConfig(ConfidentialComputeConfig):
     enclave_memory_mb: int
     enclave_cpu_count: int
-    core_api_token: str
-    optout_api_token: str
 
 class AuxiliaryConfig:
     FLASK_PORT: str = "27015"
@@ -49,25 +47,6 @@ class AuxiliaryConfig:
     @classmethod
     def get_meta_url(cls) -> str:
         return f"http://{cls.AWS_METADATA}/latest/dynamic/instance-identity/document"
-
-
-# Default URLs for core/optout by identity scope + environment
-# CloudFormation template injects these secrets, but this is a fallback in case
-# of a manual AMI_only upgrade
-DEFAULT_BASE_URLS = {
-    "uid2": {
-        "integ": {"core_base_url": "https://core-integ.uidapi.com",
-                  "optout_base_url": "https://optout-integ.uidapi.com"},
-        "prod":  {"core_base_url": "https://core-prod.uidapi.com",
-                  "optout_base_url": "https://optout-prod.uidapi.com"},
-    },
-    "euid": {
-        "integ": {"core_base_url": "https://core.integ.euid.eu",
-                  "optout_base_url": "https://optout.integ.euid.eu"},
-        "prod":  {"core_base_url": "https://core.prod.euid.eu",
-                  "optout_base_url": "https://optout.prod.euid.eu"},
-    }
-}
 
 
 class EC2(ConfidentialCompute):
@@ -133,13 +112,12 @@ class EC2(ConfidentialCompute):
         def add_defaults(configs: Dict[str, any]) ->  AWSConfidentialComputeConfig:
             """Adds default values to configuration if missing. Sets operator_key if only api_token is specified for backward compatibility """
             default_capacity = self.__get_max_capacity()
-            configs.setdefault("operator_key", configs.get("api_token"))
+            if not configs.get("operator_key") and configs.get("api_token"):
+                logging.warning("api_token is deprecated in the secret; rename it to operator_key")
+                configs["operator_key"] = configs["api_token"]
             configs.setdefault("enclave_memory_mb", default_capacity["enclave_memory_mb"])
             configs.setdefault("enclave_cpu_count", default_capacity["enclave_cpu_count"])
             configs.setdefault("debug_mode", False)
-            configs.setdefault("core_api_token", configs.get("operator_key"))
-            configs.setdefault("optout_api_token", configs.get("operator_key"))
-            self.__set_base_url_defaults(configs)
             return configs
         
         region = self.__get_current_region()
@@ -148,7 +126,8 @@ class EC2(ConfidentialCompute):
         try:
             self.configs = add_defaults(json.loads(client.get_secret_value(SecretId=secret_identifier)["SecretString"]))
             instance_id, ami_id = self.__get_ec2_instance_info()
-            self.configs.setdefault("uid_instance_id_prefix", self.get_uid_instance_id(identifier=instance_id,version=ami_id))
+            if not self.configs.get("uid_instance_id_prefix"):
+                self.configs["uid_instance_id_prefix"] = self.get_uid_instance_id(identifier=instance_id, version=ami_id)
             self.__validate_aws_specific_config()
         except json.JSONDecodeError as e:
             raise OperatorKeyNotFoundError(self.__class__.__name__, f"Can not parse secret {secret_identifier} in {region}")
@@ -162,18 +141,6 @@ class EC2(ConfidentialCompute):
         """Reads the identity scope (uid2/euid) baked into the AMI at build time."""
         with open("/opt/uid2operator/identity_scope.txt") as file:
             return file.read().strip().lower()
-
-    def __set_base_url_defaults(self, configs: Dict[str, any]) -> None:
-        """Fills core_base_url/optout_base_url from environment + identity scope when the
-        secret omits them. No-op when a value is already present, or when scope/environment
-        is unrecognised (validate_configuration then surfaces the appropriate error)."""
-        scope = self.__get_identity_scope()
-        environment = configs.get("environment")
-        defaults = DEFAULT_BASE_URLS.get(scope, {}).get(environment, {})
-        for key, url in defaults.items():
-            if not configs.get(key):
-                logging.info(f"{key} not provided in secret; defaulting to {url} ({scope}/{environment})")
-                configs[key] = url
 
     @staticmethod
     def __get_max_capacity():
@@ -358,8 +325,9 @@ class EC2(ConfidentialCompute):
         secret_manager_key = self.__get_secret_name_from_userdata()
         self._set_confidential_config(secret_manager_key)
         logging.info(f"Fetched configs from {secret_manager_key}")
-        if not self.configs.get("skip_validations"):
-            self.validate_configuration()
+        if self.configs.get("skip_validations"):
+            logging.warning("skip_validations is ignored")
+        self.validate_configuration()
         self._setup_auxiliaries()
         self._validate_auxiliaries()
         self.__run_nitro_enclave()

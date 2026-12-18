@@ -2,9 +2,13 @@ package com.uid2.operator.startup;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import com.uid2.enclave.OperatorKeyRetrievalException;
+import com.uid2.enclave.OperatorKeyRetrievalException.Reason;
 import com.uid2.operator.MemoryAppender;
 import com.uid2.operator.Const;
 import io.vertx.core.json.JsonObject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -14,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,8 +28,25 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EnclaveImageConfigTest {
+    private static final InstanceIdPrefix PREFIX = new InstanceIdPrefix(
+            Map.of("id", "12345", "attributes/tee-image-reference", "example/operator:1.2.3")::get, Clock.systemUTC());
     private static final Path CONF = Path.of("scripts/conf");
     private static final String LOCAL_KEY = "UID2-O-L-123-example";
+    private static final String GCP_SECRET = "projects/example/secrets/operator-key/versions/1";
+    private final Logger logger = (Logger) LoggerFactory.getLogger(EnclaveImageConfig.class);
+    private final MemoryAppender logs = new MemoryAppender();
+
+    @BeforeEach
+    void captureLogs() {
+        logs.start();
+        logger.addAppender(logs);
+    }
+
+    @AfterEach
+    void releaseLogs() {
+        logger.detachAppender(logs);
+        logs.stop();
+    }
 
     private static Map<String, String> inputs(String scope, String environment, String key) {
         return new HashMap<>(Map.of("enclave_platform", "aws-nitro", "IDENTITY_SCOPE", scope,
@@ -171,29 +193,83 @@ class EnclaveImageConfigTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc, NOT_FOUND,         E02: OperatorKeyNotFoundError,   operator-private-gcp-confidential-space",
+            "gcp-oidc, PERMISSION_DENIED, E08: OperatorKeyPermissionError, operator-private-gcp-confidential-space",
+            "azure-cc, NOT_FOUND,         E02: OperatorKeyNotFoundError,   operator-guide-azure-enclave",
+            "azure-cc, PERMISSION_DENIED, E08: OperatorKeyPermissionError, operator-guide-azure-enclave"})
+    void reportsKeyRetrievalFailure(String platform, Reason reason, String expected, String guide) {
+        var failure = new OperatorKeyRetrievalException(reason, "secret detail", new RuntimeException());
+        var error = assertThrows(StartupException.class, () -> failRetrieval(platform, failure));
+        assertEquals(List.of(expected, "secret detail"), error.getMessage().lines().limit(2).toList());
+        assertTrue(error.getMessage().contains(guide), error::getMessage);
+        assertSame(failure, error.getCause());
+    }
+
     @Test
-    void retrievesKeyUsingGcpSecretName() throws Exception {
-        var env = inputs("UID2", "prod", "ignored");
-        env.put("enclave_platform", "gcp-oidc");
-        env.put("API_TOKEN_SECRET_NAME", "gcp-token");
+    void propagatesOtherRetrievalFailures() {
+        var failure = new IllegalArgumentException();
+        assertSame(failure, assertThrows(Exception.class, () -> failRetrieval("gcp-oidc", failure)));
+    }
+
+    private static void failRetrieval(String platform, Exception failure) throws Exception {
+        EnclaveImageConfig.load(CONF, platformInputs(platform), config -> { throw failure; }, PREFIX);
+    }
+
+    @Test
+    void rejectsBlankGcpSecretNameBeforeMetadataOrKeyRetrieval() {
+        var env = platformInputs("gcp-oidc");
+        env.put("API_TOKEN_SECRET_NAME", " ");
+        var prefix = new InstanceIdPrefix(field -> fail("unexpected metadata request"), Clock.systemUTC());
+        var error = assertThrows(StartupException.class, () -> EnclaveImageConfig.load(CONF, env,
+                config -> fail("unexpected key retrieval"), prefix));
+        assertEquals(List.of("E03: ConfigurationMissingError", "API_TOKEN_SECRET_NAME"),
+                error.getMessage().lines().limit(2).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"projects/example/secrets/operator-key/versions/1",
+            "projects/example/secrets/operator-key/versions/latest",
+            "projects/example/locations/europe-west1/secrets/operator-key/versions/1"})
+    void retrievesKeyUsingGcpSecretName(String name) throws Exception {
+        var env = platformInputs("gcp-oidc");
+        env.put("API_TOKEN_SECRET_NAME", name);
         var config = EnclaveImageConfig.load(CONF, env, resolved -> {
-            assertEquals("gcp-token", resolved.getString(Const.Config.GcpSecretVersionNameProp));
+            assertEquals(name, resolved.getString(Const.Config.GcpSecretVersionNameProp));
             return "UID2-O-P-1-example";
-        });
+        }, PREFIX);
         assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc,  gcp-599447-1.2.3",
+            "aws-nitro, test-instance"})
+    void putsResolvedInstancePrefixIntoConfig(String platform, String expected) throws Exception {
+        var config = EnclaveImageConfig.load(CONF, platformInputs(platform), resolved -> "legacy", PREFIX);
+        assertEquals(expected, config.getString(Const.Config.UidInstanceIdPrefixProp));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc, ''",
+            "gcp-oidc, ' '",
+            "azure-cc, ''",
+            "azure-cc, ' '"})
+    void rejectsBlankRetrievedKey(String platform, String key) {
+        var error = assertThrows(StartupException.class,
+                () -> EnclaveImageConfig.load(CONF, platformInputs(platform), config -> key, PREFIX));
+        assertEquals(List.of("E03: ConfigurationMissingError", "operator_key"), error.getMessage().lines().limit(2).toList());
     }
 
     @Test
     void retrievesKeyUsingAzureVaultAndSecretName() throws Exception {
-        var env = inputs("UID2", "prod", "ignored");
-        env.put("enclave_platform", "azure-cc");
-        env.put("VAULT_NAME", "azure-vault");
-        env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
-        var config = EnclaveImageConfig.load(CONF, env, resolved -> {
+        var config = EnclaveImageConfig.load(CONF, platformInputs("azure-cc"), resolved -> {
             assertEquals("azure-vault", resolved.getString(Const.Config.AzureVaultNameProp));
             assertEquals("azure-token", resolved.getString(Const.Config.AzureSecretNameProp));
             return "UID2-O-P-1-example";
-        });
+        }, PREFIX);
         assertEquals("UID2-O-P-1-example", config.getString(Const.Config.CoreApiTokenProp));
     }
 
@@ -203,24 +279,57 @@ class EnclaveImageConfigTest {
         for (String name : List.of("core_attest_url", "core_api_token", "CORE_BASE_URL", "OPTOUT_BASE_URL")) {
             env.put(name, "ignored-value");
         }
-        var logger = (Logger) LoggerFactory.getLogger(EnclaveImageConfig.class);
-        var logs = new MemoryAppender();
-        logs.start();
-        logger.addAppender(logs);
-        try {
-            var config = load(env);
-            assertEquals("https://core-prod.uidapi.com/attest", config.getString("core_attest_url"));
-            assertEquals("legacy", config.getString("core_api_token"));
-            var warnings = logs.search("", Level.WARN);
-            assertEquals(1, warnings.size());
-            String warning = warnings.getFirst().getFormattedMessage();
-            assertTrue(warning.contains("CORE_BASE_URL") && warning.contains("OPTOUT_BASE_URL"));
-            assertTrue(warning.contains("ignored"));
-            assertTrue(logs.getLoggedEvents().stream().noneMatch(event -> event.getFormattedMessage().contains("ignored-value")));
-        } finally {
-            logger.detachAppender(logs);
-            logs.stop();
-        }
+        var config = load(env);
+        assertEquals("https://core-prod.uidapi.com/attest", config.getString("core_attest_url"));
+        assertEquals("legacy", config.getString("core_api_token"));
+        var warnings = logs.search("", Level.WARN);
+        assertEquals(1, warnings.size());
+        String warning = warnings.getFirst().getFormattedMessage();
+        assertTrue(warning.contains("CORE_BASE_URL") && warning.contains("OPTOUT_BASE_URL"));
+        assertTrue(warning.contains("ignored"));
+        assertTrue(logs.getLoggedEvents().stream().noneMatch(event -> event.getFormattedMessage().contains("ignored-value")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc, TrUe,  false",
+            "azure-cc, false, TRUE",
+            "azure-cc, true,  true"})
+    void warnsOnceForIgnoredFlags(String platform, String debug, String skip) throws Exception {
+        var env = platformInputs(platform);
+        env.put("DEBUG_MODE", debug);
+        env.put("SKIP_VALIDATIONS", skip);
+        EnclaveImageConfig.load(CONF, env, config -> "legacy", PREFIX);
+        assertEquals(1, logs.search("DEBUG_MODE and SKIP_VALIDATIONS are ignored", Level.WARN).size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "gcp-oidc,  false, false",
+            "azure-cc,  false, false",
+            "aws-nitro, true,  true"})
+    void doesNotWarnForFalseFlagsOrOnAws(String platform, String debug, String skip) throws Exception {
+        var env = platformInputs(platform);
+        env.put("DEBUG_MODE", debug);
+        env.put("SKIP_VALIDATIONS", skip);
+        EnclaveImageConfig.load(CONF, env, config -> "legacy", PREFIX);
+        assertEquals(List.of(), logs.search("", Level.WARN));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"gcp-oidc", "azure-cc"})
+    void doesNotWarnWhenIgnoredFlagsAreUnset(String platform) throws Exception {
+        EnclaveImageConfig.load(CONF, platformInputs(platform), config -> "legacy", PREFIX);
+        assertEquals(List.of(), logs.search("", Level.WARN));
+    }
+
+    private static Map<String, String> platformInputs(String platform) {
+        var env = inputs("UID2", "prod", "legacy");
+        env.put("enclave_platform", platform);
+        env.put("API_TOKEN_SECRET_NAME", GCP_SECRET);
+        env.put("VAULT_NAME", "azure-vault");
+        env.put("OPERATOR_KEY_SECRET_NAME", "azure-token");
+        return env;
     }
 
     private static void assertError(Map<String, String> env, String code) {

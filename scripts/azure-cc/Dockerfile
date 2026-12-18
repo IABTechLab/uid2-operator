@@ -38,4 +38,4 @@ RUN adduser -D uid2-operator && \
 # Switch to non-root user
 USER uid2-operator
 
-CMD ["java","-XX:MaxRAMPercentage=95","-XX:-UseCompressedOops","-XX:+PrintFlagsFinal","-Djava.security.egd=file:/dev/./urandom","-Dvertx.logger-delegate-factory-class-name=io.vertx.core.logging.SLF4JLogDelegateFactory","-Dlogback.configurationFile=/app/conf/logback.xml","-jar","/app/uid2-operator.jar"]
+CMD ["java","-Duid2.enclaveImage=true","-XX:MaxRAMPercentage=95","-XX:-UseCompressedOops","-XX:+PrintFlagsFinal","-Djava.security.egd=file:/dev/./urandom","-Dvertx.logger-delegate-factory-class-name=io.vertx.core.logging.SLF4JLogDelegateFactory","-Dlogback.configurationFile=/app/conf/logback.xml","-jar","/app/uid2-operator.jar"]

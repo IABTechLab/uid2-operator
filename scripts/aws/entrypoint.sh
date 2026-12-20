@@ -44,10 +44,6 @@ config_value() {
 DEPLOYMENT_ENVIRONMENT=$(config_value environment)
 operator_key=$(config_value operator_key)
 uid_instance_id_prefix=$(config_value uid_instance_id_prefix)
-if [[ -z "$uid_instance_id_prefix" ]]; then
-  echo "Error: uid_instance_id_prefix must not be empty"
-  exit 1
-fi
 export DEPLOYMENT_ENVIRONMENT operator_key uid_instance_id_prefix
 
 export_optional_url() {

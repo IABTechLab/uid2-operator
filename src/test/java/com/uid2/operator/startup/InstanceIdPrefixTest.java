@@ -9,7 +9,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,34 +26,23 @@ class InstanceIdPrefixTest {
     void gcpUsesInstanceIdAndImageTag(String id, String image, String expected) {
         var metadata = Map.of("id", id, "attributes/tee-image-reference", image);
         var prefix = new InstanceIdPrefix(metadata::get, CLOCK);
-        assertEquals(Optional.of(expected), prefix.resolve(EnclavePlatform.GCP_OIDC, Map.of()));
+        assertEquals(expected, prefix.gcpPrefix());
     }
 
     @Test
     void gcpFallsBackWhenMetadataIsUnavailable() {
         var prefix = new InstanceIdPrefix(field -> { throw new IOException("unavailable"); }, CLOCK);
-        assertEquals(Optional.of("gcp-unknown-unknown"), prefix.resolve(EnclavePlatform.GCP_OIDC, Map.of()));
+        assertEquals("gcp-unknown-unknown", prefix.gcpPrefix());
     }
 
     @Test
     void azureUsesStartTimeAndImageVersion() {
-        assertEquals(Optional.of("azr-c10041-1.2.3"),
-                NO_METADATA.resolve(EnclavePlatform.AZURE_CC, Map.of("IMAGE_VERSION", "1.2.3")));
+        assertEquals("azr-c10041-1.2.3",
+                NO_METADATA.azurePrefix(Map.of("IMAGE_VERSION", "1.2.3")));
     }
 
     @Test
     void azureFallsBackWithoutImageVersion() {
-        assertEquals(Optional.of("azr-c10041-unknown"), NO_METADATA.resolve(EnclavePlatform.AZURE_CC, Map.of()));
-    }
-
-    @Test
-    void awsKeepsHostSuppliedPrefix() {
-        assertEquals(Optional.of("host"), NO_METADATA.resolve(EnclavePlatform.AWS_NITRO,
-                Map.of("uid_instance_id_prefix", "host", "IMAGE_VERSION", "1.2.3")));
-    }
-
-    @Test
-    void awsHasNoPrefixWithoutHostValue() {
-        assertEquals(Optional.empty(), NO_METADATA.resolve(EnclavePlatform.AWS_NITRO, Map.of()));
+        assertEquals("azr-c10041-unknown", NO_METADATA.azurePrefix(Map.of()));
     }
 }

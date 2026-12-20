@@ -1,6 +1,5 @@
 package com.uid2.operator.startup;
 
-import com.uid2.operator.Const;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +13,6 @@ import java.time.Clock;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
-import java.util.Optional;
 import java.util.regex.Pattern;
 
 final class InstanceIdPrefix {
@@ -42,16 +40,12 @@ final class InstanceIdPrefix {
         this.clock = clock;
     }
 
-    Optional<String> resolve(EnclavePlatform platform, Map<String, String> inputs) {
-        return switch (platform) {
-            case AWS_NITRO -> Optional.ofNullable(inputs.get(Const.Config.UidInstanceIdPrefixProp)); // built by the host
-            case GCP_OIDC -> Optional.of(gcpPrefix());
-            case AZURE_CC -> Optional.of("azr-" + hash(LocalTime.now(clock).format(TIME)) + "-"
-                    + inputs.getOrDefault(IMAGE_VERSION, "unknown"));
-        };
+    String azurePrefix(Map<String, String> inputs) {
+        return "azr-" + hash(LocalTime.now(clock).format(TIME)) + "-"
+                + inputs.getOrDefault(IMAGE_VERSION, "unknown");
     }
 
-    private String gcpPrefix() {
+    String gcpPrefix() {
         String id = readMetadata("id");
         var match = VERSION.matcher(readMetadata("attributes/tee-image-reference"));
         String version = match.find() ? match.group("version") : "unknown";

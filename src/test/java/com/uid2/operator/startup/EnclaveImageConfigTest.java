@@ -169,7 +169,10 @@ class EnclaveImageConfigTest {
             "DEPLOYMENT_ENVIRONMENT,     , E03",
             "DEPLOYMENT_ENVIRONMENT, test, E04",
             "operator_key,           ''  , E03",
-            "operator_key,               , E03"})
+            "operator_key,               , E03",
+            "uid_instance_id_prefix,     , E03",
+            "uid_instance_id_prefix, ''  , E03",
+            "uid_instance_id_prefix, ' ' , E03"})
     void rejectsMissingOrUnsupportedInputs(String name, String value, String expectedCode) {
         var env = inputs("UID2", "prod", "legacy");
         if (value == null) env.remove(name);

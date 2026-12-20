@@ -86,8 +86,7 @@ public final class EnclaveImageConfig {
     // Reads the image's config files, resolves the instance prefix, then fetches and checks the operator key.
     private JsonObject build(Path directory, KeyRetriever keyRetriever, InstanceIdPrefix prefix) throws Exception {
         var config = readBakedConfig(directory);
-        applyPlatformInputs(config);
-        prefix.resolve(platform, inputs).ifPresent(value -> config.put(Const.Config.UidInstanceIdPrefixProp, value));
+        applyPlatformInputs(config, prefix);
         if (coreOrigin != null) {
             replaceOrigin(config, CORE_URLS, coreOrigin, CORE_BASE_URL);
             replaceOrigin(config, OPTOUT_URLS, optoutOrigin, OPTOUT_BASE_URL);
@@ -143,13 +142,16 @@ public final class EnclaveImageConfig {
         return read(directory.resolve("default-config.json")).mergeIn(read(directory.resolve(filename + "-config.json")));
     }
 
-    private void applyPlatformInputs(JsonObject config) {
+    private void applyPlatformInputs(JsonObject config, InstanceIdPrefix prefix) {
         config.put(Const.Config.EnclavePlatformProp, platform.configValue);
         switch (platform) {
-            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, required(OPERATOR_KEY));
-            case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required(API_TOKEN_SECRET_NAME));
+            case AWS_NITRO -> config.put(Const.Config.CoreApiTokenProp, required(OPERATOR_KEY))
+                    .put(Const.Config.UidInstanceIdPrefixProp, required(Const.Config.UidInstanceIdPrefixProp));
+            case GCP_OIDC -> config.put(Const.Config.GcpSecretVersionNameProp, required(API_TOKEN_SECRET_NAME))
+                    .put(Const.Config.UidInstanceIdPrefixProp, prefix.gcpPrefix());
             case AZURE_CC -> config.put(Const.Config.AzureVaultNameProp, required(VAULT_NAME))
-                    .put(Const.Config.AzureSecretNameProp, required(OPERATOR_KEY_SECRET_NAME));
+                    .put(Const.Config.AzureSecretNameProp, required(OPERATOR_KEY_SECRET_NAME))
+                    .put(Const.Config.UidInstanceIdPrefixProp, prefix.azurePrefix(inputs));
         }
     }
 

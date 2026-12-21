@@ -25,3 +25,11 @@ CVE-2026-107494 exp:2027-12-07
 # CVE-2026-124709 — openssl (HIGH). Not vulnerable.
 # See: UID2-8494
 CVE-2026-124709 exp:2027-12-07
+
+# CVE-2026-124747 — busybox (HIGH). Not vulnerable.
+# See: UID2-8628
+CVE-2026-124747 exp:2027-12-21
+
+# CVE-2026-38754 — busybox (HIGH). Not vulnerable.
+# See: UID2-8623
+CVE-2026-38754 exp:2027-06-21

@@ -1,8 +1,9 @@
 # sha from https://hub.docker.com/layers/library/eclipse-temurin/25.0.5.1_2-jre-alpine-3.23/images/sha256-a9ad5ffc0593db3a5ae4042a31c0d0d7a27320540d7e4de809e845f6809b1399
 FROM eclipse-temurin@sha256:a9ad5ffc0593db3a5ae4042a31c0d0d7a27320540d7e4de809e845f6809b1399
 
-# For Amazon Corretto Crypto Provider
-RUN apk add --no-cache gcompat
+# Update the BusyBox packages in the pinned image and install gcompat for Amazon Corretto Crypto Provider.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client && \
+    apk add --no-cache gcompat
 
 # Headless service: remove the unused font support (fontconfig brings libexpat, libpng and freetype)
 RUN apk del --no-cache fontconfig ttf-dejavu

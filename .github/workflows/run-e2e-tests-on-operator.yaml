@@ -56,7 +56,7 @@ on:
         default: '{
           "core": "main",
           "optout": "main",
-          "admin": "main" }'
+          "admin": "swi-UID2-8506-azure-l-key" }'
       aws:
         description: The arguments for AWS private operator
         type: string
@@ -105,7 +105,7 @@ on:
         default: '{
           "core": "main",
           "optout": "main",
-          "admin": "main" }'
+          "admin": "swi-UID2-8506-azure-l-key" }'
       aws:
         description: The arguments for AWS private operator
         type: string
@@ -121,7 +121,7 @@ jobs:
       contents: write
       packages: read
       id-token: write
-    uses: IABTechLab/uid2-shared-actions/.github/workflows/shared-run-e2e-tests.yaml@v3
+    uses: IABTechLab/uid2-shared-actions/.github/workflows/shared-run-e2e-tests.yaml@swi-UID2-8506-e2e-test
     with:
       operator_type: ${{ inputs.operator_type }}
       identity_scope: ${{ inputs.identity_scope }}

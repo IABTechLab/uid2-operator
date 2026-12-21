@@ -263,6 +263,12 @@
                     <artifactId>attestation-azure</artifactId>
                     <version>${enclave-azure.version}</version>
                 </dependency>
+                <!-- Key Vault Secrets 4.10.7 needs azure-core 1.58.0 instead of 1.53.0 from uid2-shared. -->
+                <dependency>
+                    <groupId>com.azure</groupId>
+                    <artifactId>azure-core-http-netty</artifactId>
+                    <version>1.16.4</version>
+                </dependency>
             </dependencies>
         </profile>
         <profile>

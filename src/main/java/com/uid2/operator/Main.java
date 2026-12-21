@@ -10,6 +10,7 @@ import com.uid2.operator.monitoring.OperatorMetrics;
 import com.uid2.operator.monitoring.StatsCollectorVerticle;
 import com.uid2.operator.reader.RotatingCloudEncryptionKeyApiProvider;
 import com.uid2.operator.service.*;
+import com.uid2.operator.startup.AzureSkr;
 import com.uid2.operator.startup.CoreProbe;
 import com.uid2.operator.startup.EnclaveImageConfig;
 import com.uid2.operator.store.*;
@@ -277,6 +278,7 @@ public class Main {
             try {
                 JsonObject config = EnclaveImageConfig.load(Path.of("conf"), System.getenv(), c -> createOperatorKeyRetriever(c).retrieve());
                 CoreProbe.check(config);
+                AzureSkr.awaitReady(config);
                 new Main(vertx, config, config.getString(Const.Config.CoreApiTokenProp)).run();
             } catch (Exception e) {
                 exitOnStartupFailure(vertx, e);

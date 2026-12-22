@@ -127,6 +127,31 @@ class EnclaveImageConfigTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"aws, aws-nitro, ${IDENTITY_SCOPE}", "gcp-oidc, gcp-oidc, UID2", "azure-cc, azure-cc, UID2"})
+    void dockerfilesSetImageEnvironment(String directory, String platform, String scope) throws Exception {
+        var lines = Files.readAllLines(Path.of("scripts", directory, "Dockerfile"));
+        assertTrue(lines.contains("ENV enclave_platform=" + platform));
+        assertTrue(lines.contains("ENV IDENTITY_SCOPE=" + scope));
+        if (directory.equals("aws")) {
+            assertTrue(lines.contains("ARG IDENTITY_SCOPE=UID2"));
+            assertTrue(Files.readString(Path.of("Makefile.eif")).contains("--build-arg IDENTITY_SCOPE='EUID'"));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"gcp-oidc, integ", "gcp-oidc, prod", "azure-cc, integ", "azure-cc, prod"})
+    void ignoresLegacyCloudOrigins(String platform, String environment) throws Exception {
+        var env = platformInputs(platform);
+        env.put("DEPLOYMENT_ENVIRONMENT", environment);
+        setLocalOrigins(env);
+        var config = EnclaveImageConfig.load(CONF, env, ignored -> "legacy", PREFIX);
+        var baked = new JsonObject(Files.readString(CONF.resolve("uid2-" + environment + "-config.json")));
+        assertUrls(config, baked, EnclaveImageConfig.CORE_URLS, "https://core-" + environment + ".uidapi.com");
+        assertUrls(config, baked, EnclaveImageConfig.OPTOUT_URLS, "https://optout-" + environment + ".uidapi.com");
+        assertEquals(1, logs.search("CORE_BASE_URL and OPTOUT_BASE_URL", Level.WARN).size());
+    }
+
     @Test
     void imageFilesDefineAllEndpointsAndLocalKeepsTheirPaths() throws Exception {
         var defaults = new JsonObject(Files.readString(CONF.resolve("default-config.json")));

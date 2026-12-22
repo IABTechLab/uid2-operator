@@ -3,6 +3,9 @@ FROM eclipse-temurin@sha256:1e7c7628a7039379d9c207e91f9532e13cfae43482c2f5c82b6e
 
 WORKDIR /app
 
+# Nitro starts entrypoint.sh directly and does not use the base image Pebble supervisor.
+RUN rm -f /usr/bin/pebble
+
 ARG JAR_NAME=uid2-operator
 ARG JAR_VERSION=1.0.0
 ARG IMAGE_VERSION=1.0.0.unknownhash
@@ -12,7 +15,7 @@ ENV JAR_NAME=${JAR_NAME}
 ENV JAR_VERSION=${JAR_VERSION}
 ENV IMAGE_VERSION=${IMAGE_VERSION}
 ENV IDENTITY_SCOPE=${IDENTITY_SCOPE}
-ENV ENCLAVE_ENVIRONMENT="aws-nitro"
+ENV enclave_platform=aws-nitro
 
 # GNU coreutils replaces uutils: the uutils multi-call binary rejects its tools inside the enclave.
 RUN apt-get update \

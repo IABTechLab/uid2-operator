@@ -40,24 +40,18 @@ UID2 Operator application reads configuration from [AWS Secrets Manager](https:/
 5. Copy the paste the below template
 ```
 {
-  "api_token": "<your-operator-key>",
+  "operator_key": "<your-operator-key>",
+  "environment": "integ",
   "enclave_cpu_count": 6,
-  "enclave_memory_mb": 24576,
-  "clients_metadata_path": "https://core-integ.uidapi.com/clients/refresh",
-  "salts_metadata_path": "https://core-integ.uidapi.com/salt/refresh",
-  "keysets_metadata_path": "https://core-integ.uidapi.com/key/keyset/refresh",
-  "keyset_keys_metadata_path": "https://core-integ.uidapi.com/key/keyset-keys/refresh",
-  "optout_metadata_path": "https://optout-integ.uidapi.com/optout/refresh",
-  "optout_api_uri": "https://core-integ.uidapi.com/optout/replicate",
-  "core_attest_url": "https://core-integ.uidapi.com/attest"
+  "enclave_memory_mb": 24576
 }
 ```
 Important Notes:
-- above fields are all required
-- `core-integ` is integration test endpoint; use `core-prod` when ready for production usage
+- `operator_key` and `environment` are required
+- `integ` is the integration test environment; use `prod` when ready for production usage
 - you might need to replicate secret after creation to use it in other regions
 
-6. Replace `api_token` with the provided UID2 Operator Key
+6. Replace `<your-operator-key>` with the provided UID2 Operator Key
 7. Keep selecting default `aws/secretsmanager` as the encryption key. You can create your own encryption key by clicking on `Add new key` link. 
 8. Provide secret name as **uid2-operator-config-key** (name must be exact, the bootstrap process depends on it)
 9. Click on Next to create the secret. 

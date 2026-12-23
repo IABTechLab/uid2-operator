@@ -124,7 +124,15 @@
               "addressPrefix": "[parameters('gatewaySubnetPrefix')]",
               "natGateway": {
                 "id": "[resourceId('Microsoft.Network/natGateways','uid-operator-nat')]"
-              }
+              },
+              "delegations": [
+                {
+                  "name": "applicationGatewayDelegation",
+                  "properties": {
+                    "serviceName": "Microsoft.Network/applicationGateways"
+                  }
+                }
+              ]
             }
           }
         ]

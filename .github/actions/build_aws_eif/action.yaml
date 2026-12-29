@@ -82,7 +82,7 @@ runs:
         make -f ${{ inputs.makefile }} ${{ inputs.identity_scope }}operator.eif
 
     - name: Scan enclave image
-      uses: IABTechLab/uid2-shared-actions/actions/vulnerability_scan@v3
+      uses: IABTechLab/uid2-shared-actions/actions/vulnerability_scan@0254bf730447384775dcc1d2a5fc3828df680d25
       with:
         scan_type: image
         image_ref: ${{ inputs.identity_scope }}operator
